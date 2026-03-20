@@ -1,6 +1,5 @@
 import {
   InboundFeishuEventSchema,
-  V1_SUPPORTED_INBOUND_FEISHU_EVENT_TYPES,
   V1SupportedInboundFeishuEventTypeSchema,
   type InboundFeishuEvent,
   type V1SupportedInboundFeishuEventType
@@ -37,7 +36,10 @@ const lookup = (
 };
 
 export const NormalizedInboundReplySchema = z.object({
-  sourceEventType: z.enum(V1_SUPPORTED_INBOUND_FEISHU_EVENT_TYPES),
+  sourceEventType: z.union([
+    z.literal("im.message.receive_v1"),
+    z.literal("card.action.trigger")
+  ]),
   dedupeKey: z.string().min(1),
   openId: z.string().min(1),
   receivedAt: z.string().datetime(),
