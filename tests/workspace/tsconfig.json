@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node", "vitest/globals"],
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./.typecheck"
+  },
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/opencode-plugin" },
+    { "path": "../../packages/feishu-bridge" }
+  ],
+  "include": ["./**/*.ts"]
+}

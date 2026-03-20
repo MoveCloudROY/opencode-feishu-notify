@@ -1,0 +1,6 @@
+[install]
+linker = "isolated"
+
+[install.cache]
+dir = ".bun/install/cache"
+disableManifest = true

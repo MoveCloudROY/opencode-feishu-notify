@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@feishu-opencode/shared": ["packages/shared/src/index.ts"],
+      "@feishu-opencode/opencode-plugin": ["packages/opencode-plugin/src/index.ts"],
+      "@feishu-opencode/feishu-bridge": ["packages/feishu-bridge/src/index.ts"]
+    }
+  }
+}

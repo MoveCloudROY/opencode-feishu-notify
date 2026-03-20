@@ -1,0 +1,12 @@
+{
+  "name": "@feishu-opencode/feishu-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@feishu-opencode/shared": "workspace:*"
+  }
+}
