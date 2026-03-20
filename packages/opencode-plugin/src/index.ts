@@ -7,3 +7,4 @@ export function getPluginWorkspaceSurface(): WorkspaceSurface {
 export * from "./logger.js";
 export * from "./event-adapter.js";
 export * from "./bridge-publisher.js";
+export * from "./tools/index.js";

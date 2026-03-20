@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+
+import type { BindingRecord } from "../db/contracts.js";
+import {
+  createReplyResolutionService,
+  type AwaitingPromptAnchor
+} from "../services/reply-resolution/index.js";
+
+type InMemoryStore = {
+  bindings: BindingRecord[];
+  anchors: AwaitingPromptAnchor[];
+};
+
+const createStore = (seed?: Partial<InMemoryStore>) => {
+  const state: InMemoryStore = {
+    bindings: seed?.bindings ? [...seed.bindings] : [],
+    anchors: seed?.anchors ? [...seed.anchors] : []
+  };
+
+  return {
+    state,
+    listBindings: (openId: string) => state.bindings.filter((binding) => binding.openId === openId),
+    upsertBinding: (next: BindingRecord) => {
+      const index = state.bindings.findIndex((binding) => binding.correlationId === next.correlationId);
+      if (index >= 0) {
+        state.bindings[index] = next;
+        return;
+      }
+      state.bindings.push(next);
+    },
+    listAwaitingPromptAnchors: (openId: string) => state.anchors.filter((anchor) => anchor.openId === openId)
+  };
+};
+
+describe("reply resolution service", () => {
+  it("accepts anchored text replies and resolves exactly one normalized reply", () => {
+    const store = createStore({
+      bindings: [
+        {
+          correlationId: "corr-1",
+          taskId: "task-1",
+          openId: "ou_123",
+          state: "awaiting_human_reply",
+          createdAt: "2026-03-21T08:00:00.000Z",
+          expiresAt: "2026-03-21T08:10:00.000Z"
+        }
+      ],
+      anchors: [
+        {
+          openId: "ou_123",
+          providerMessageId: "om_prompt_1",
+          correlationId: "corr-1"
+        }
+      ]
+    });
+
+    const service = createReplyResolutionService({
+      store
+    });
+
+    const consumed = service.consumeNormalizedReply({
+      sourceEventType: "im.message.receive_v1",
+      dedupeKey: "message:om_user_1",
+      openId: "ou_123",
+      receivedAt: "2026-03-21T08:01:00.000Z",
+      messageId: "om_prompt_1",
+      replyText: "approved",
+      body: { text: "approved" }
+    });
+
+    expect(consumed.status).toBe("accepted");
+    if (consumed.status === "accepted") {
+      expect(consumed.resolvedReply).toMatchObject({
+        correlationId: "corr-1",
+        taskId: "task-1",
+        openId: "ou_123",
+        replyText: "approved"
+      });
+    }
+
+    const poll = service.pollResolvedReply({
+      openId: "ou_123",
+      correlationId: "corr-1",
+      nowIso: "2026-03-21T08:01:01.000Z"
+    });
+
+    expect(poll).toMatchObject({
+      status: "success"
+    });
+    expect(store.state.bindings[0]?.state).toBe("reply_received");
+  });
+
+  it("accepts card actions through same wait contract", () => {
+    const store = createStore({
+      bindings: [
+        {
+          correlationId: "corr-1",
+          taskId: "task-1",
+          openId: "ou_456",
+          state: "awaiting_human_reply",
+          createdAt: "2026-03-21T08:00:00.000Z",
+          expiresAt: "2026-03-21T08:10:00.000Z"
+        }
+      ],
+      anchors: []
+    });
+
+    const service = createReplyResolutionService({ store });
+    const consumed = service.consumeNormalizedReply({
+      sourceEventType: "card.action.trigger",
+      dedupeKey: "action:ou_456:approve",
+      openId: "ou_456",
+      receivedAt: "2026-03-21T08:02:00.000Z",
+      actionTag: "approve",
+      replyText: "Ship it",
+      body: {
+        correlationId: "corr-1",
+        action: "approve"
+      }
+    });
+
+    expect(consumed).toMatchObject({
+      status: "accepted"
+    });
+  });
+
+  it("rejects ambiguous or stale replies deterministically without unblocking", () => {
+    const store = createStore({
+      bindings: [
+        {
+          correlationId: "corr-live",
+          taskId: "task-live",
+          openId: "ou_999",
+          state: "awaiting_human_reply",
+          createdAt: "2026-03-21T08:00:00.000Z",
+          expiresAt: "2026-03-21T08:10:00.000Z"
+        }
+      ],
+      anchors: [
+        {
+          openId: "ou_999",
+          providerMessageId: "om_prompt_ambiguous",
+          correlationId: "corr-live"
+        },
+        {
+          openId: "ou_999",
+          providerMessageId: "om_prompt_ambiguous",
+          correlationId: "corr-other"
+        }
+      ]
+    });
+
+    const service = createReplyResolutionService({ store });
+    const ambiguous = service.consumeNormalizedReply({
+      sourceEventType: "im.message.receive_v1",
+      dedupeKey: "message:one",
+      openId: "ou_999",
+      receivedAt: "2026-03-21T08:03:00.000Z",
+      messageId: "om_prompt_ambiguous",
+      replyText: "yes",
+      body: { text: "yes" }
+    });
+
+    expect(ambiguous).toMatchObject({
+      status: "rejected",
+      reason: "ambiguous_anchor_mapping",
+      continueWaiting: true
+    });
+
+    const stale = service.consumeNormalizedReply({
+      sourceEventType: "card.action.trigger",
+      dedupeKey: "action:two",
+      openId: "ou_999",
+      receivedAt: "2026-03-21T08:03:05.000Z",
+      actionTag: "approve",
+      body: {
+        correlationId: "corr-old"
+      }
+    });
+
+    expect(stale).toMatchObject({
+      status: "rejected",
+      reason: "stale_correlation_mismatch",
+      continueWaiting: true
+    });
+
+    const poll = service.pollResolvedReply({
+      openId: "ou_999",
+      correlationId: "corr-live",
+      nowIso: "2026-03-21T08:03:06.000Z"
+    });
+    expect(poll).toMatchObject({
+      status: "rejected"
+    });
+    expect(store.state.bindings[0]?.state).toBe("awaiting_human_reply");
+  });
+
+  it("marks duplicate replies as deterministic rejections", () => {
+    const store = createStore({
+      bindings: [
+        {
+          correlationId: "corr-dup",
+          taskId: "task-dup",
+          openId: "ou_dup",
+          state: "awaiting_human_reply",
+          createdAt: "2026-03-21T08:00:00.000Z",
+          expiresAt: "2026-03-21T08:10:00.000Z"
+        }
+      ]
+    });
+
+    const service = createReplyResolutionService({ store });
+    const first = service.consumeNormalizedReply({
+      sourceEventType: "im.message.receive_v1",
+      dedupeKey: "message:dup",
+      openId: "ou_dup",
+      receivedAt: "2026-03-21T08:05:00.000Z",
+      replyText: "ok",
+      body: { text: "ok" }
+    });
+    expect(first.status).toBe("accepted");
+
+    const duplicate = service.consumeNormalizedReply({
+      sourceEventType: "im.message.receive_v1",
+      dedupeKey: "message:dup",
+      openId: "ou_dup",
+      receivedAt: "2026-03-21T08:05:10.000Z",
+      replyText: "ok",
+      body: { text: "ok" }
+    });
+
+    expect(duplicate).toMatchObject({
+      status: "rejected",
+      reason: "duplicate_reply",
+      continueWaiting: true
+    });
+  });
+
+  it("expires timed-out bindings during polling", () => {
+    const store = createStore({
+      bindings: [
+        {
+          correlationId: "corr-exp",
+          taskId: "task-exp",
+          openId: "ou_exp",
+          state: "awaiting_human_reply",
+          createdAt: "2026-03-21T08:00:00.000Z",
+          expiresAt: "2026-03-21T08:00:10.000Z"
+        }
+      ]
+    });
+
+    const service = createReplyResolutionService({ store });
+    const poll = service.pollResolvedReply({
+      openId: "ou_exp",
+      correlationId: "corr-exp",
+      nowIso: "2026-03-21T08:00:11.000Z"
+    });
+
+    expect(poll).toEqual({
+      status: "expired",
+      reason: "binding_expired"
+    });
+    expect(store.state.bindings[0]?.state).toBe("expired");
+  });
+});
