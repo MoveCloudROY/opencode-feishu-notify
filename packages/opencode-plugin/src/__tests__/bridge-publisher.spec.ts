@@ -1,0 +1,86 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { EXPECTED_V1_DOMAIN_EVENT_FIXTURES } from "@feishu-opencode/shared";
+
+import { computeBridgeIngressSignature, createBridgePublisher } from "../bridge-publisher.js";
+
+describe("bridge publisher", () => {
+  const ingressUrl = "https://bridge.local/plugin-ingress";
+  const sharedSecret = "bridge-secret";
+  const now = new Date("2026-03-21T08:00:00.000Z");
+
+  it("publishes supported outbound events as signed ingress requests", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ accepted: true }), { status: 202 })
+    );
+
+    const publisher = createBridgePublisher({
+      bridgeIngressUrl: ingressUrl,
+      bridgeSharedSecret: sharedSecret,
+      fetchImpl,
+      now: () => now,
+      requestIdFactory: () => "req-1",
+      deliveryIdFactory: () => "delivery-1"
+    });
+
+    const completedEvent = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find(
+      (event) => event.type === "task.completed"
+    );
+    expect(completedEvent).toBeDefined();
+
+    const result = await publisher.publish(completedEvent!);
+
+    expect(result).toEqual({
+      published: true,
+      requestId: "req-1",
+      deliveryId: "delivery-1"
+    });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(init).toBeDefined();
+    const requestInit = init as RequestInit;
+    expect(url).toBe(ingressUrl);
+    expect(requestInit.method).toBe("POST");
+    expect(requestInit.body).toBeTypeOf("string");
+
+    const rawBody = requestInit.body as string;
+    const timestamp = String(Math.floor(now.getTime() / 1000));
+    const signature = computeBridgeIngressSignature(sharedSecret, timestamp, rawBody);
+
+    expect(requestInit.headers).toMatchObject({
+      "content-type": "application/json",
+      "x-feishu-plugin-timestamp": timestamp,
+      "x-feishu-plugin-signature": signature
+    });
+
+    const parsedBody = JSON.parse(rawBody);
+    expect(parsedBody.operation.operation).toBe("record_outbound_delivery");
+    expect(parsedBody.operation.outboundDelivery).toMatchObject({
+      eventType: "task.completed",
+      taskId: completedEvent!.taskId,
+      openId: completedEvent!.openId,
+      state: "pending",
+      attemptCount: 0
+    });
+  });
+
+  it("skips unsupported outbound domain event types safely", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const publisher = createBridgePublisher({
+      bridgeIngressUrl: ingressUrl,
+      bridgeSharedSecret: sharedSecret,
+      fetchImpl,
+      now: () => now
+    });
+
+    const unsupportedEvent = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find(
+      (event) => event.type === "task.awaiting_human_reply"
+    );
+    expect(unsupportedEvent).toBeDefined();
+
+    const result = await publisher.publish(unsupportedEvent!);
+    expect(result).toEqual({ published: false, reason: "unsupported_event_type" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});

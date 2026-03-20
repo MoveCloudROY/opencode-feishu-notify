@@ -3,3 +3,7 @@ import { WorkspaceSurfaceSchema, type WorkspaceSurface } from "@feishu-opencode/
 export function getPluginWorkspaceSurface(): WorkspaceSurface {
   return WorkspaceSurfaceSchema.parse({ source: "opencode-plugin" });
 }
+
+export * from "./logger.js";
+export * from "./event-adapter.js";
+export * from "./bridge-publisher.js";
