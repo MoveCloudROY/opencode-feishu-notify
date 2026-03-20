@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node", "vitest/globals"],
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "..",
+    "outDir": "./.typecheck",
+    "tsBuildInfoFile": "./.typecheck/tsconfig.tsbuildinfo"
+  },
+  "include": ["./**/*.ts"]
+}
