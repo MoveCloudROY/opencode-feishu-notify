@@ -4,6 +4,7 @@
     { "path": "./packages/shared" },
     { "path": "./packages/opencode-plugin" },
     { "path": "./packages/feishu-bridge" },
-    { "path": "./tests/workspace" }
+    { "path": "./tests/workspace" },
+    { "path": "./tests/harness" }
   ]
 }

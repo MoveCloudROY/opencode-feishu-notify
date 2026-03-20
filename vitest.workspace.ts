@@ -14,7 +14,7 @@ export default defineWorkspace([
     },
     test: {
       name: "workspace",
-      include: ["tests/workspace/**/*.spec.ts"]
+      include: ["tests/workspace/**/*.spec.ts", "tests/harness/**/*.spec.ts"]
     }
   }
 ]);
