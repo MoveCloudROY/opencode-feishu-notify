@@ -45,6 +45,7 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
         correlation_id TEXT,
         state TEXT NOT NULL CHECK (state IN ('pending', 'processing', 'delivered', 'failed')),
         attempt_count INTEGER NOT NULL DEFAULT 0,
+        provider_message_id TEXT,
         next_retry_at TEXT,
         last_error TEXT,
         payload_json TEXT NOT NULL DEFAULT '{}',

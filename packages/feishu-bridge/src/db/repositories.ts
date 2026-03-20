@@ -13,6 +13,15 @@ import {
 
 const jsonStringify = (value: Record<string, unknown>): string => JSON.stringify(value);
 
+const parseJsonRecord = (raw: string): Record<string, unknown> => {
+  const parsed = JSON.parse(raw) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {};
+  }
+
+  return parsed as Record<string, unknown>;
+};
+
 const toBindingRecord = (row: {
   correlation_id: string;
   task_id: string;
@@ -147,6 +156,7 @@ export class SqliteBridgeRepositories {
           correlation_id,
           state,
           attempt_count,
+          provider_message_id,
           next_retry_at,
           last_error,
           payload_json,
@@ -166,6 +176,7 @@ export class SqliteBridgeRepositories {
         ledger.correlationId ?? null,
         ledger.state,
         ledger.attemptCount,
+        ledger.providerMessageId ?? null,
         ledger.nextRetryAt ?? null,
         ledger.lastError ?? null,
         jsonStringify(ledger.payload),
@@ -175,6 +186,90 @@ export class SqliteBridgeRepositories {
       );
 
     return result.changes > 0;
+  }
+
+  public recordOutboundDeliveryAttempt(input: OutboundDeliveryLedgerEntry): void {
+    const ledger = OutboundDeliveryLedgerEntrySchema.parse(input);
+    const inserted = this.insertOutboundDelivery(ledger);
+    if (inserted) {
+      return;
+    }
+
+    this.db
+      .query(
+        `UPDATE outbound_delivery_ledger
+         SET state = ?,
+             attempt_count = ?,
+             provider_message_id = ?,
+             next_retry_at = ?,
+             last_error = ?,
+             payload_json = ?,
+             expires_at = ?,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+             write_actor = ?
+         WHERE delivery_id = ?`
+      )
+      .run(
+        ledger.state,
+        ledger.attemptCount,
+        ledger.providerMessageId ?? null,
+        ledger.nextRetryAt ?? null,
+        ledger.lastError ?? null,
+        jsonStringify(ledger.payload),
+        ledger.expiresAt,
+        BRIDGE_WRITE_ACTOR,
+        ledger.deliveryId
+      );
+  }
+
+  public getOutboundDeliveryById(deliveryId: string): OutboundDeliveryLedgerEntry | null {
+    const row = this.db
+      .query<
+        {
+          delivery_id: string;
+          dedupe_key: string;
+          event_type: string;
+          task_id: string;
+          open_id: string;
+          correlation_id: string | null;
+          state: "pending" | "processing" | "delivered" | "failed";
+          attempt_count: number;
+          provider_message_id: string | null;
+          next_retry_at: string | null;
+          last_error: string | null;
+          payload_json: string;
+          created_at: string;
+          expires_at: string;
+        },
+        [string]
+      >(
+        `SELECT delivery_id, dedupe_key, event_type, task_id, open_id, correlation_id, state, attempt_count,
+                provider_message_id, next_retry_at, last_error, payload_json, created_at, expires_at
+         FROM outbound_delivery_ledger
+         WHERE delivery_id = ?`
+      )
+      .get(deliveryId);
+
+    if (!row) {
+      return null;
+    }
+
+    return OutboundDeliveryLedgerEntrySchema.parse({
+      deliveryId: row.delivery_id,
+      dedupeKey: row.dedupe_key,
+      eventType: row.event_type,
+      taskId: row.task_id,
+      openId: row.open_id,
+      correlationId: row.correlation_id ?? undefined,
+      state: row.state,
+      attemptCount: row.attempt_count,
+      providerMessageId: row.provider_message_id ?? undefined,
+      nextRetryAt: row.next_retry_at ?? undefined,
+      lastError: row.last_error ?? undefined,
+      payload: parseJsonRecord(row.payload_json),
+      createdAt: row.created_at,
+      expiresAt: row.expires_at
+    });
   }
 
   public upsertInboundEvent(input: InboundEventLedgerEntry): boolean {

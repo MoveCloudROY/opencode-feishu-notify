@@ -14,6 +14,7 @@ export const OutboundDeliveryLedgerEntrySchema = z.object({
   correlationId: z.string().min(1).optional(),
   state: DeliveryStateSchema.default("pending"),
   attemptCount: z.number().int().nonnegative().default(0),
+  providerMessageId: z.string().min(1).optional(),
   nextRetryAt: z.string().datetime().optional(),
   lastError: z.string().min(1).optional(),
   payload: z.record(z.string(), z.unknown()).default({}),
