@@ -74,9 +74,7 @@ describe("bridge publisher", () => {
       now: () => now
     });
 
-    const unsupportedEvent = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find(
-      (event) => event.type === "task.awaiting_human_reply"
-    );
+    const unsupportedEvent = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((event) => event.type === "task.reply_received");
     expect(unsupportedEvent).toBeDefined();
 
     const result = await publisher.publish(unsupportedEvent!);

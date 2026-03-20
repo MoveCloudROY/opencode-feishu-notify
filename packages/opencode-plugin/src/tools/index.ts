@@ -11,3 +11,8 @@ export {
   type AwaitHumanReplyPollResult,
   type AwaitHumanReplyResolved
 } from "./await-human-reply.js";
+export { createBridgeAwaitHumanReplyClient } from "./bridge-wait-client.js";
+export {
+  createRuntimeWaitContractTool,
+  type RuntimeWaitContractDependencies
+} from "./runtime-wait-contract.js";

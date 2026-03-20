@@ -10,3 +10,8 @@ export {
   type ReplyRejectionReason,
   type ReplyResolutionDependencies
 } from "./reply-resolution-service.js";
+export {
+  createBridgeReplyResolutionRuntime,
+  type BridgeReplyResolutionRuntime,
+  type BridgeReplyResolutionRuntimeDependencies
+} from "./runtime-seams.js";

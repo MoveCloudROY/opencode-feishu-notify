@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { BindingRecord } from "../db/contracts.js";
+import { createLongConnectionReceiver } from "../runtime/long-connection/index.js";
 import {
+  createBridgeReplyResolutionRuntime,
   createReplyResolutionService,
   type AwaitingPromptAnchor
 } from "../services/reply-resolution/index.js";
@@ -262,5 +264,69 @@ describe("reply resolution service", () => {
       reason: "binding_expired"
     });
     expect(store.state.bindings[0]?.state).toBe("expired");
+  });
+
+  it("wires long-connection normalized replies into bridge-backed poll state", async () => {
+    const bindings: BindingRecord[] = [
+      {
+        correlationId: "corr-runtime",
+        taskId: "task-runtime",
+        openId: "ou_runtime",
+        state: "awaiting_human_reply",
+        createdAt: "2026-03-21T08:00:00.000Z",
+        expiresAt: "2026-03-21T08:10:00.000Z"
+      }
+    ];
+
+    const runtime = createBridgeReplyResolutionRuntime({
+      repositories: {
+        listBindings: (openId) => bindings.filter((binding) => binding.openId === openId),
+        upsertBinding: (next) => {
+          const index = bindings.findIndex((binding) => binding.correlationId === next.correlationId);
+          if (index >= 0) {
+            bindings[index] = next;
+            return;
+          }
+
+          bindings.push(next);
+        },
+        listAwaitingPromptAnchors: () => []
+      }
+    });
+
+    const receiver = createLongConnectionReceiver({
+      persistInboundEvent: () => true,
+      enqueueNormalizedReply: async () => {},
+      resolveHumanReply: runtime.consumeNormalizedReply,
+      now: () => Date.parse("2026-03-21T08:00:00.000Z"),
+      expiresAt: () => "2026-03-21T08:30:00.000Z"
+    });
+
+    await receiver.handleEnvelope({
+      ingressId: "ingress-runtime",
+      receivedAt: "2026-03-21T08:01:00.000Z",
+      signature: "sig-runtime",
+      payload: {
+        header: { event_type: "im.message.receive_v1" },
+        event: {
+          sender: { sender_id: { open_id: "ou_runtime" } },
+          message: {
+            message_id: "om_runtime_reply",
+            content: '{"text":"approved"}'
+          }
+        }
+      },
+      ack: () => {}
+    });
+
+    const polled = runtime.pollResolvedReply({
+      openId: "ou_runtime",
+      correlationId: "corr-runtime",
+      nowIso: "2026-03-21T08:01:01.000Z"
+    });
+
+    expect(polled).toMatchObject({
+      status: "success"
+    });
   });
 });

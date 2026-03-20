@@ -38,13 +38,21 @@ const OutboundIngressOperationSchema = z.object({
   outboundDelivery: OutboundDeliveryLedgerEntrySchema
 });
 
+const PollResolvedReplyOperationSchema = z.object({
+  operation: z.literal("poll_resolved_reply"),
+  openId: z.string().min(1),
+  correlationId: z.string().min(1),
+  nowIso: z.string().datetime().optional()
+});
+
 export const PluginIngressPayloadSchema = z.object({
   requestId: z.string().min(1),
   sentAt: z.string().datetime(),
   operation: z.discriminatedUnion("operation", [
     InboundIngressOperationSchema,
     BindingIngressOperationSchema,
-    OutboundIngressOperationSchema
+    OutboundIngressOperationSchema,
+    PollResolvedReplyOperationSchema
   ])
 });
 

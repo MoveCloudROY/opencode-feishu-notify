@@ -4,7 +4,11 @@ import { type V1DomainEvent } from "@feishu-opencode/shared";
 
 import { createNoopLogger, type OpenCodeLogger } from "./logger.js";
 
-const SUPPORTED_OUTBOUND_EVENT_TYPES = ["task.completed", "task.interrupted"] as const;
+const SUPPORTED_OUTBOUND_EVENT_TYPES = [
+  "task.completed",
+  "task.interrupted",
+  "task.awaiting_human_reply"
+] as const;
 const SIGNATURE_PREFIX = "sha256=";
 
 const isSupportedOutboundEventType = (

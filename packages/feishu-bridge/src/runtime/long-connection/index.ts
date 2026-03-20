@@ -11,3 +11,7 @@ export {
   type LongConnectionInboundHandler,
   type LongConnectionRuntime
 } from "./runtime.js";
+export {
+  createReplyAwareLongConnectionReceiver,
+  type ReplyAwareLongConnectionReceiverDependencies
+} from "./reply-aware-receiver.js";

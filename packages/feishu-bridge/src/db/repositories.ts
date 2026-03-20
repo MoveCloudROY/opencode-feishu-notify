@@ -10,6 +10,7 @@ import {
   type InboundEventLedgerEntry,
   type OutboundDeliveryLedgerEntry
 } from "./contracts.js";
+import type { AwaitingPromptAnchor } from "../services/reply-resolution/reply-resolution-service.js";
 
 const jsonStringify = (value: Record<string, unknown>): string => JSON.stringify(value);
 
@@ -128,6 +129,32 @@ export class SqliteBridgeRepositories {
       )
       .all(openId)
       .map((row) => toBindingRecord(row));
+  }
+
+  public listAwaitingPromptAnchors(openId: string): AwaitingPromptAnchor[] {
+    return this.db
+      .query<
+        {
+          open_id: string;
+          provider_message_id: string;
+          correlation_id: string;
+        },
+        [string]
+      >(
+        `SELECT open_id, provider_message_id, correlation_id
+         FROM outbound_delivery_ledger
+         WHERE open_id = ?
+           AND event_type = 'task.awaiting_human_reply'
+           AND provider_message_id IS NOT NULL
+           AND correlation_id IS NOT NULL
+         ORDER BY created_at DESC`
+      )
+      .all(openId)
+      .map((row) => ({
+        openId: row.open_id,
+        providerMessageId: row.provider_message_id,
+        correlationId: row.correlation_id
+      }));
   }
 
   public expireBindings(nowIsoTimestamp: string): number {

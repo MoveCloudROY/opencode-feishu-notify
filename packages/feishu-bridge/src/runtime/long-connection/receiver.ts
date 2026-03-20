@@ -24,6 +24,7 @@ const defaultExpiresAt = (receivedAt: string): string => {
 export type LongConnectionReceiverDependencies = {
   persistInboundEvent: (entry: InboundEventLedgerEntry) => boolean | Promise<boolean>;
   enqueueNormalizedReply: (payload: NormalizedInboundReply) => void | Promise<void>;
+  resolveHumanReply?: (payload: NormalizedInboundReply) => unknown | Promise<unknown>;
   now?: () => number;
   maxAckDelayMs?: number;
   expiresAt?: (receivedAt: string) => string;
@@ -107,13 +108,14 @@ export const createLongConnectionReceiver = (
         };
       }
 
-      scheduleAsync(() => {
-        return deps.enqueueNormalizedReply(
-          {
-            ...normalizedResult.normalizedReply,
-            dedupeKey
-          }
-        );
+      scheduleAsync(async () => {
+        const normalizedReply = {
+          ...normalizedResult.normalizedReply,
+          dedupeKey
+        };
+
+        await deps.resolveHumanReply?.(normalizedReply);
+        await deps.enqueueNormalizedReply(normalizedReply);
       });
 
       return {

@@ -2,6 +2,7 @@ import { ZodError } from "zod";
 
 import type { BridgeConfig } from "../../config/index.js";
 import type { SqliteBridgeRepositories } from "../../db/repositories.js";
+import type { BridgeReplyResolutionRuntime } from "../../services/reply-resolution/index.js";
 import { verifyPluginIngressSignature, isSignatureWithinTolerance } from "./auth.js";
 import { PluginIngressPayloadSchema } from "./schema.js";
 
@@ -14,6 +15,7 @@ export type PluginIngressDependencies = {
     SqliteBridgeRepositories,
     "upsertBinding" | "upsertInboundEvent" | "insertOutboundDelivery"
   >;
+  replyResolution?: Pick<BridgeReplyResolutionRuntime, "pollResolvedReply">;
   now?: () => number;
 };
 
@@ -87,6 +89,29 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
           expiresAt: parsed.operation.expiresAt,
           createdAt: parsed.sentAt
         });
+      }
+
+      if (parsed.operation.operation === "poll_resolved_reply") {
+        if (!deps.replyResolution) {
+          return errorResponse(503, "Reply resolution runtime unavailable");
+        }
+
+        const polled = deps.replyResolution.pollResolvedReply({
+          openId: parsed.operation.openId,
+          correlationId: parsed.operation.correlationId,
+          nowIso: parsed.operation.nowIso
+        });
+
+        const pollResult =
+          polled.status === "rejected"
+            ? {
+                status: "rejected" as const,
+                reason: polled.rejection.reason,
+                continueWaiting: polled.rejection.continueWaiting
+              }
+            : polled;
+
+        return Response.json({ requestId: parsed.requestId, result: pollResult }, { status: 200 });
       }
 
       return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
