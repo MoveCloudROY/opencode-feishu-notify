@@ -3,3 +3,6 @@ import { WorkspaceSurfaceSchema, type WorkspaceSurface } from "@feishu-opencode/
 export function getBridgeWorkspaceSurface(): WorkspaceSurface {
   return WorkspaceSurfaceSchema.parse({ source: "feishu-bridge" });
 }
+
+export * from "./config/index.js";
+export * from "./server/plugin-ingress/index.js";

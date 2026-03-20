@@ -9,5 +9,5 @@
     "tsBuildInfoFile": "./.typecheck/tsconfig.tsbuildinfo"
   },
   "references": [{ "path": "../shared" }],
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.d.ts"]
 }
