@@ -1,116 +1,116 @@
 # feishu-opencode-plugin
 
-OpenCode ↔ Feishu 双向通知插件项目（Bun workspace）。
+OpenCode ↔ Feishu 双向通知插件项目。将 OpenCode 任务事件（完成/中断/等待人工回复）通过 Bridge 服务转发给飞书用户，并支持人工在飞书中回复。
 
-## 当前实现边界
+## 快速开始
 
-已实现（可用于开发与验证）：
+**前置条件：**
 
-- Bun + TypeScript monorepo（workspace）
-- 共享领域契约（domain events / inbound guardrails）
-- Bridge 基础层：配置校验、SQLite 仓储（Node/Bun 双适配）、签名 ingress
-- Bridge 持久化：reply-resolution 状态持久化（SQLite，重启后可恢复）
-- Bridge 应用层：BridgeApp 组合根（start/stop 生命周期、HTTP host、长连接运行时接入）
-- 可安装 CLI：`opencode-bridge start` 命令（完整实现，支持 start/stop、配置校验、信号处理）
-- 插件侧 localhost 默认连接（`http://127.0.0.1:4319/plugin-ingress`，可覆盖）
-- 离线 harness：可模拟 OpenCode 生命周期事件与 Feishu 入站事件
-
-当前未包含（生产运行层面）：
-
-
-- 完整生产部署编排（运维自动化）
-
-## Bridge CLI 构建
-
-`opencode-bridge start` 已完整实现，可通过以下方式使用：
+- [Bun](https://bun.sh) 1.x
+- Node.js 20+（运行 Bridge CLI 时使用）
+- 飞书企业自建应用（参见 [Step 1](#step-1-配置-feishu)）
 
 ```bash
-# 构建 CLI 包
+git clone <repo-url>
+cd opencode-notify
+bun install
+```
+
+## 使用流程
+
+完整使用路径：配置飞书应用 → 安装并启动 Bridge → 安装和配置 Plugin → 验证链路。
+
+### Step 1: 配置 Feishu
+
+在飞书开放平台创建一个企业自建应用，并完成以下前置配置：
+
+- 开启机器人能力，授权消息接收与卡片动作相关事件（`im.message.receive_v1`、`card.action.trigger`）
+- 安全管理应用凭据与签名密钥（`BRIDGE_PLUGIN_SHARED_SECRET` 将用于插件与 Bridge 之间的 HMAC 鉴权）
+- 提前规划长连接重连与幂等去重策略
+
+> 详细配置步骤参见：[docs/getting-started.md](docs/getting-started.md)
+
+### Step 2: 安装并启动 Bridge
+
+构建并启动 `opencode-bridge`：
+
+```bash
+# 构建 Bridge CLI
 bun run build:bridge
 
-# 启动 bridge
-BRIDGE_PLUGIN_SHARED_SECRET=<secret> opencode-bridge start
+# 设置必填环境变量并启动
+export BRIDGE_PLUGIN_SHARED_SECRET=your-secret-min-16-chars
+opencode-bridge start
 
 # 查看帮助
 opencode-bridge --help
 opencode-bridge start --help
 ```
 
-默认监听地址：`http://127.0.0.1:4319/plugin-ingress`
+Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 
-插件侧默认连接本地 bridge，无需额外配置；可通过 `bridgeIngressUrl` 覆盖为远端地址。
+停止 Bridge：使用 Ctrl+C（SIGINT）或向进程发送 SIGTERM 信号。
 
----
+**环境变量：**
 
-## 快速开始
+| 变量名 | 是否必填 | 默认值 | 说明 |
+|---|---|---|---|
+| `BRIDGE_PLUGIN_SHARED_SECRET` | 必填 | — | HMAC 共享密钥，最少 16 字符 |
+| `BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS` | 可选 | `300` | 签名时间戳容忍窗口（秒） |
+| `BRIDGE_SQLITE_PATH` | 可选 | `.data/feishu-bridge.sqlite` | SQLite 数据库文件路径 |
+| `BRIDGE_BINDING_TTL_SECONDS` | 可选 | `86400` | 用户绑定记录有效期（秒） |
+| `BRIDGE_LEDGER_TTL_SECONDS` | 可选 | `604800` | 投递账本记录有效期（秒） |
+
+### Step 3: 安装和配置 Plugin
+
+当前阶段推荐使用本地源码方式加载插件：
+
+1. 确保已克隆本仓库并执行 `bun install`
+2. 在 OpenCode 侧按[插件文档](https://opencode.ai/docs/plugins/)配置本地插件路径，指向 `packages/opencode-plugin`
+3. 插件默认连接本地 Bridge：`http://127.0.0.1:4319/plugin-ingress`
+4. 如需连接远端 Bridge，可通过插件的 `bridgeIngressUrl` 参数覆盖默认地址
+5. 在插件配置中设置 `bridgeSharedSecret`，与 `BRIDGE_PLUGIN_SHARED_SECRET` 保持一致
+
+### Step 4: 验证链路
+
+使用项目内置测试套件验证完整链路：
 
 ```bash
-bun install
-bun run docs:check
-bun run typecheck
+# 运行所有测试（含 harness 离线端到端验证）
 bun run test
+
+# 验证文档契约
+bun run docs:check
 ```
 
-## OpenCode 插件安装（本仓库阶段）
+测试 harness 在无需真实飞书连接的情况下，完整模拟 OpenCode 生命周期事件与飞书入站事件，验证签名鉴权、SQLite 持久化、回复解析等核心流程。
 
-本阶段推荐使用 **本地源码方式** 对接插件，而不是 npm 发布安装。
+## 开发与测试
 
-1. 克隆本仓库并执行 `bun install`
-2. 在 OpenCode 侧按官方插件文档配置“本地插件路径/源码加载”
-3. 指向本仓库 `packages/opencode-plugin`
+```bash
+bun install           # 安装依赖
+bun run typecheck     # 类型检查
+bun run test          # 运行测试（含 harness 离线验证）
+bun run docs:check    # 文档契约检查
+bun run build:bridge  # 构建 Bridge CLI（输出至 dist/）
+```
 
-> 说明：当前 `packages/opencode-plugin` 以开发骨架与工具模块为主，适合与 bridge/harness 联合验证。
+**仓库结构：**
 
-OpenCode 插件文档：
-- https://opencode.ai/docs/plugins/
-
-## Bridge 使用方式（本仓库阶段）
-
-`packages/feishu-bridge` 当前用于桥接核心能力开发与验证：
-
-- 配置与签名鉴权
-- SQLite 持久化基础
-- plugin-ingress 请求处理
-- 入站/出站服务层契约
-
-建议工作流：
-
-1. 按 Feishu 配置章节准备必要配置项
-2. 通过本仓库测试与 harness 验证桥接逻辑
-3. 以 `bun run test` 作为主验证入口
-
-## 飞书配置（Feishu）
-
-详细文档：`docs/operations/feishu-app-setup.md`
-
-最小前置要求：
-
-- 飞书企业自建应用（enterprise self-built app）
-- 应用凭据与签名密钥安全管理
-- 启用消息接收与卡片动作相关事件
-- 提前设计长连接重连、幂等去重策略
-
-Bridge 代码中已定义并校验的关键配置：
-
-- `BRIDGE_PLUGIN_SHARED_SECRET`
-- `BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS`
-- `BRIDGE_SQLITE_PATH`
-- `BRIDGE_BINDING_TTL_SECONDS`
-- `BRIDGE_LEDGER_TTL_SECONDS`
-
----
-
-## 仓库结构
-
-- `packages/shared`: v1 领域契约与映射工具
-- `packages/opencode-plugin`: OpenCode 插件开发骨架
-- `packages/feishu-bridge`: Bridge 配置/仓储/鉴权/服务层
-- `tests/harness`: OpenCode↔bridge、Feishu↔bridge 离线模拟
-- `tests/workspace`: workspace 级 smoke tests
-- `tests/docs`: 文档契约检查
+| 目录 | 说明 |
+|---|---|
+| `packages/shared` | v1 领域契约与映射工具 |
+| `packages/opencode-plugin` | OpenCode 插件 |
+| `packages/feishu-bridge` | Bridge 服务（CLI、SQLite、ingress 鉴权） |
+| `tests/harness` | OpenCode↔Bridge、Feishu↔Bridge 离线端到端模拟 |
+| `tests/workspace` | Workspace 级 smoke 测试 |
+| `tests/docs` | 文档契约检查 |
 
 ## 文档索引
 
-- 架构总览：`docs/architecture/overview.md`
-- 领域事件契约：`docs/contracts/domain-events.md`
-- Feishu 配置前置：`docs/operations/feishu-app-setup.md`
+- [完整文档索引](docs/index.md)
+- [快速入门指南](docs/getting-started.md)
+- [核心概念](docs/core-concepts.md)
+- [架构说明](docs/architecture.md)
+- [功能说明](docs/features/overview.md)
+- [接口参考](docs/apis/overview.md)
