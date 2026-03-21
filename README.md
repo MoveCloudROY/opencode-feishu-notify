@@ -8,12 +8,28 @@ OpenCode ↔ Feishu 双向通知插件项目（Bun workspace）。
 
 - Bun + TypeScript monorepo（workspace）
 - 共享领域契约（domain events / inbound guardrails）
-- Bridge 基础层：配置校验、SQLite 仓储、签名 ingress
+- Bridge 基础层：配置校验、SQLite 仓储（Node/Bun 双适配）、签名 ingress
+- Bridge 持久化：reply-resolution 状态持久化（SQLite，重启后可恢复）
+- Bridge 应用层：BridgeApp 组合根（start/stop 生命周期、HTTP host、长连接运行时接入）
+- 可安装 CLI 构建契约：`tsup` 打包、`bin: opencode-bridge` 入口（CLI 主命令实现中）
 - 离线 harness：可模拟 OpenCode 生命周期事件与 Feishu 入站事件
 
 当前未包含（生产运行层面）：
 
-- 完整的生产部署编排（实时长连接接入、外部运行托管、运维自动化）
+- `opencode-bridge start` 完整 CLI 实现（CLI 框架已就绪，命令解析待实现）
+- 插件侧 localhost 默认连接配置
+- 完整生产部署编排（端到端安装验证、运维自动化）
+
+## Bridge CLI 构建
+
+（开发中）完整的 `opencode-bridge start` 命令实现后，将支持：
+
+```bash
+bun run build:bridge    # 构建 CLI 包
+bun run pack:bridge:smoke  # 打包并验证
+```
+
+默认监听地址：`http://127.0.0.1:4319/plugin-ingress`
 
 ---
 

@@ -37,11 +37,17 @@ These variables are validated in code, but full runtime service bring-up is outs
 Implemented now:
 
 - Signed plugin-ingress handler contracts.
-- SQLite migration/repository foundations.
+- SQLite migration/repository foundations (Node and Bun adapters via StorageDriver port).
+- Durable reply-resolution state (persisted to SQLite; polling survives restart).
+- BridgeApp composition root with `start()`/`stop()` lifecycle.
+- Node HTTP host adapter at default bind `127.0.0.1:4319/plugin-ingress`.
+- Long-connection runtime wired into BridgeApp (requires Feishu SDK credentials to connect live).
+- Outbound delivery dispatch wired into BridgeApp lifecycle.
+- Installable CLI package build contract (`bun run build:bridge` produces dist artifact).
 - Deterministic local harness replay for OpenCode lifecycle + Feishu inbound fixtures.
 
 Not implemented yet:
 
-- Live Feishu long-connection consumer runtime.
-- Production outbound API dispatch runtime.
-- Deployment/operations automation.
+- `opencode-bridge start` CLI command (framework in place, command parsing implementation pending).
+- Plugin localhost-first bridge URL defaults.
+- End-to-end installed CLI verification.

@@ -2,7 +2,9 @@
 
 ## Current implementation status
 
-Wave 1 currently delivers workspace scaffolding and offline-verifiable building blocks. The repository contains shared domain contracts, bridge-side config/SQLite/ingress modules, and a deterministic harness for replaying fixture traffic. Real Feishu runtime integration is intentionally not implemented yet.
+Wave 1 delivered the foundational seams. The repository now contains shared domain contracts, bridge-side config/SQLite/ingress modules, a deterministic harness, and the core bridge application seams required for CLI-hosted runtime.
+
+Wave 2 seams are in place: Node HTTP host adapter, long-connection runtime integration, and BridgeApp composition root. The `opencode-bridge start` CLI command implementation is in progress (Task 8).
 
 ## Architecture split
 
@@ -14,8 +16,13 @@ Wave 1 currently delivers workspace scaffolding and offline-verifiable building 
 ### `packages/feishu-bridge`
 
 - Parses bridge configuration via validated schema.
+- Builds the CLI package via tsup with a `bin: opencode-bridge` entry (dist artifact, Node 20+).
 - Initializes and migrates SQLite storage, then exposes repository primitives.
+- Exposes a Node-compatible SQLite adapter (StorageDriver port backed by `better-sqlite3` or Bun).
+- Persists reply-resolution state durably — polling survives bridge process restarts.
 - Accepts signed plugin-ingress operations (binding/inbound/outbound records) with HMAC + timestamp tolerance checks.
+- Hosts signed plugin-ingress over `node:http` at `127.0.0.1:4319/plugin-ingress` (configurable).
+- Owns long-connection runtime lifecycle and outbound delivery dispatch through BridgeApp.
 
 ### `packages/shared`
 
@@ -34,9 +41,11 @@ Wave 1 currently delivers workspace scaffolding and offline-verifiable building 
 2. Harness/plugin ingress submits signed operations to bridge ingress endpoints.
 3. Bridge validates signatures + schema, then writes bindings/inbound/outbound records to repositories.
 4. Harness assertions validate deterministic outcomes (dedupe, retries, domain mapping).
+5. BridgeApp starts Node HTTP host + long-connection runtime on `start()`, stopping cleanly on `stop()`.
+6. Reply-resolution outcomes are persisted to SQLite, ensuring polling survives process restarts.
 
 ## Constraints and non-goals
 
 - Runtime claims are limited to what is implemented in this repository today.
-- Feishu enterprise app registration and long-connection setup are prerequisites, not completed runtime integration.
-- No CI/deployment/runtime host integration is part of Wave 1.
+- Feishu enterprise app registration and live SDK credentials are prerequisites; long-connection runtime is wired in BridgeApp but requires real SDK configuration to connect.
+- Production deployment orchestration, end-to-end install verification, and plugin localhost-first defaults are part of Wave 3 (Tasks 10–12).
