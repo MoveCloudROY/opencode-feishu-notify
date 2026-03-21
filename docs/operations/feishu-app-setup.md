@@ -44,10 +44,10 @@ Implemented now:
 - Long-connection runtime wired into BridgeApp (requires Feishu SDK credentials to connect live).
 - Outbound delivery dispatch wired into BridgeApp lifecycle.
 - Installable CLI package build contract (`bun run build:bridge` produces dist artifact).
+- `opencode-bridge start` CLI command (fully implemented: `start`, `--help`, config validation, BridgeApp startup, SIGINT/SIGTERM signal handling).
+- Plugin localhost-first bridge URL default (`http://127.0.0.1:4319/plugin-ingress`); explicit remote override supported via `bridgeIngressUrl`.
 - Deterministic local harness replay for OpenCode lifecycle + Feishu inbound fixtures.
 
 Not implemented yet:
 
-- `opencode-bridge start` CLI command (framework in place, command parsing implementation pending).
-- Plugin localhost-first bridge URL defaults.
 - End-to-end installed CLI verification.

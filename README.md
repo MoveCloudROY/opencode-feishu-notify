@@ -11,25 +11,34 @@ OpenCode ↔ Feishu 双向通知插件项目（Bun workspace）。
 - Bridge 基础层：配置校验、SQLite 仓储（Node/Bun 双适配）、签名 ingress
 - Bridge 持久化：reply-resolution 状态持久化（SQLite，重启后可恢复）
 - Bridge 应用层：BridgeApp 组合根（start/stop 生命周期、HTTP host、长连接运行时接入）
-- 可安装 CLI 构建契约：`tsup` 打包、`bin: opencode-bridge` 入口（CLI 主命令实现中）
+- 可安装 CLI：`opencode-bridge start` 命令（完整实现，支持 start/stop、配置校验、信号处理）
+- 插件侧 localhost 默认连接（`http://127.0.0.1:4319/plugin-ingress`，可覆盖）
 - 离线 harness：可模拟 OpenCode 生命周期事件与 Feishu 入站事件
 
 当前未包含（生产运行层面）：
 
-- `opencode-bridge start` 完整 CLI 实现（CLI 框架已就绪，命令解析待实现）
-- 插件侧 localhost 默认连接配置
-- 完整生产部署编排（端到端安装验证、运维自动化）
+- 端到端安装验证（pack:bridge:smoke 完整流程、harness 集成）
+- 完整生产部署编排（运维自动化）
 
 ## Bridge CLI 构建
 
-（开发中）完整的 `opencode-bridge start` 命令实现后，将支持：
+`opencode-bridge start` 已完整实现，可通过以下方式使用：
 
 ```bash
-bun run build:bridge    # 构建 CLI 包
-bun run pack:bridge:smoke  # 打包并验证
+# 构建 CLI 包
+bun run build:bridge
+
+# 启动 bridge
+BRIDGE_PLUGIN_SHARED_SECRET=<secret> opencode-bridge start
+
+# 查看帮助
+opencode-bridge --help
+opencode-bridge start --help
 ```
 
-默认监听地址：`http://127.0.0.1:4319/plugin-ingress`
+默认监听地址：`http://127.0.0.1:4319/plugin-ingress`（可通过 `BRIDGE_HTTP_HOST` / `BRIDGE_HTTP_PORT` 覆盖）
+
+插件侧默认连接本地 bridge，无需额外配置；可通过 `bridgeIngressUrl` 覆盖为远端地址。
 
 ---
 
