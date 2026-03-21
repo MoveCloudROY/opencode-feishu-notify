@@ -20,12 +20,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "better-sqlite3": "*",
     "zod": "^4.1.11"
   },
   "devDependencies": {
     "@feishu-opencode/shared": "workspace:*",
     "@types/better-sqlite3": "*",
-    "better-sqlite3": "*",
     "tsup": "^8.5.0"
   }
 }

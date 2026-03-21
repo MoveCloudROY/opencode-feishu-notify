@@ -36,7 +36,7 @@ opencode-bridge --help
 opencode-bridge start --help
 ```
 
-默认监听地址：`http://127.0.0.1:4319/plugin-ingress`（可通过 `BRIDGE_HTTP_HOST` / `BRIDGE_HTTP_PORT` 覆盖）
+默认监听地址：`http://127.0.0.1:4319/plugin-ingress`
 
 插件侧默认连接本地 bridge，无需额外配置；可通过 `bridgeIngressUrl` 覆盖为远端地址。
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ZodError } from "zod";
 
@@ -27,55 +28,26 @@ export type BuildBridgeAppDepsOptions = {
   createStorageDriver?: (sqlitePath: string) => StorageDriver;
 };
 
-const createDefaultNodeStorageDriver = async (sqlitePath: string): Promise<StorageDriver> => {
-  const { default: BetterSqlite3 } = await import("better-sqlite3");
-  const db = new BetterSqlite3(sqlitePath);
-
-  return {
-    exec(sql: string): void {
-      db.exec(sql);
-    },
-    query<Row, Params extends unknown[]>(sql: string) {
-      const statement = db.prepare(sql);
-      return {
-        all(...params: Params): Row[] {
-          return statement.all(...params) as Row[];
-        },
-        get(...params: Params): Row | null {
-          return (statement.get(...params) as Row | undefined) ?? null;
-        },
-        run(...params: Params): { changes: number } {
-          const result = statement.run(...params);
-          return { changes: result.changes };
-        }
-      };
-    },
-    transaction<T>(fn: () => T): () => T {
-      return db.transaction(fn);
-    },
-    close(): void {
-      db.close();
-    }
-  };
-};
 
 export const buildBridgeAppDeps = async (
   config: BridgeConfig,
   options: BuildBridgeAppDepsOptions = {}
 ) => {
   const [{ createBridgeApp }, { createSqliteBridgeRepositories }, { createBridgeReplyResolutionRuntime },
-    { createPluginIngressHandler }, { createNodeHttpHost }, { InMemoryLongConnectionRuntime }] = await Promise.all([
+    { createPluginIngressHandler }, { createNodeHttpHost }, { InMemoryLongConnectionRuntime },
+    { createNodeStorageDriver }] = await Promise.all([
     import("../app/index.js"),
     import("../db/repositories.js"),
     import("../services/reply-resolution/runtime-seams.js"),
     import("../server/plugin-ingress/handler.js"),
     import("../server/http-host.js"),
-    import("../runtime/long-connection/in-memory-runtime.js")
+    import("../runtime/long-connection/in-memory-runtime.js"),
+    import("../db/adapters/node-adapter.js")
   ]);
 
   const storage = options.createStorageDriver
     ? options.createStorageDriver(config.BRIDGE_SQLITE_PATH)
-    : await createDefaultNodeStorageDriver(config.BRIDGE_SQLITE_PATH);
+    : createNodeStorageDriver(config.BRIDGE_SQLITE_PATH);
   const repositories = createSqliteBridgeRepositories(storage);
   const replyResolution = createBridgeReplyResolutionRuntime({ repositories });
   const ingressHandler = createPluginIngressHandler({
@@ -184,7 +156,12 @@ const isDirectExecution = (): boolean => {
     return false;
   }
 
-  return import.meta.url === pathToFileURL(entrypoint).href;
+  try {
+    const realEntrypoint = realpathSync(entrypoint);
+    return import.meta.url === pathToFileURL(realEntrypoint).href;
+  } catch {
+    return import.meta.url === pathToFileURL(entrypoint).href;
+  }
 };
 
 const main = async (): Promise<void> => {
