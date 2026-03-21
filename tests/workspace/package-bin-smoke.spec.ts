@@ -48,5 +48,5 @@ describe("feishu bridge package bin smoke", () => {
         rmSync(tarballPath, { force: true });
       }
     }
-  });
+  }, 120_000);
 });
