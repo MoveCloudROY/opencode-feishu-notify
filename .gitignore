@@ -2,3 +2,10 @@ node_modules/
 .bun/
 **/.typecheck/
 **/*.tsbuildinfo
+
+
+.sisyphus/
+.worktrees/
+tmp/
+
+bun.lock
