@@ -3,20 +3,29 @@ import { describe, expect, it } from "vitest";
 import type { BindingRecord } from "../db/contracts.js";
 import { createLongConnectionReceiver } from "../runtime/long-connection/index.js";
 import {
+  NormalizedResolvedReplySchema,
   createBridgeReplyResolutionRuntime,
   createReplyResolutionService,
-  type AwaitingPromptAnchor
+  type AwaitingPromptAnchor,
+  type NormalizedResolvedReply,
+  type ReplyRejection
 } from "../services/reply-resolution/index.js";
 
 type InMemoryStore = {
   bindings: BindingRecord[];
   anchors: AwaitingPromptAnchor[];
+  seenDedupeKeys: Set<string>;
+  resolvedByCorrelation: Map<string, NormalizedResolvedReply>;
+  rejectionByCorrelation: Map<string, ReplyRejection>;
 };
 
 const createStore = (seed?: Partial<InMemoryStore>) => {
   const state: InMemoryStore = {
     bindings: seed?.bindings ? [...seed.bindings] : [],
-    anchors: seed?.anchors ? [...seed.anchors] : []
+    anchors: seed?.anchors ? [...seed.anchors] : [],
+    seenDedupeKeys: new Set<string>(),
+    resolvedByCorrelation: new Map<string, NormalizedResolvedReply>(),
+    rejectionByCorrelation: new Map<string, ReplyRejection>()
   };
 
   return {
@@ -30,7 +39,19 @@ const createStore = (seed?: Partial<InMemoryStore>) => {
       }
       state.bindings.push(next);
     },
-    listAwaitingPromptAnchors: (openId: string) => state.anchors.filter((anchor) => anchor.openId === openId)
+    listAwaitingPromptAnchors: (openId: string) => state.anchors.filter((anchor) => anchor.openId === openId),
+    hasSeenDedupeKey: (dedupeKey: string) => state.seenDedupeKeys.has(dedupeKey),
+    markDedupeKeySeen: (dedupeKey: string) => {
+      state.seenDedupeKeys.add(dedupeKey);
+    },
+    getResolvedReply: (correlationId: string) => state.resolvedByCorrelation.get(correlationId) ?? null,
+    upsertResolvedReply: (correlationId: string, reply: NormalizedResolvedReply) => {
+      state.resolvedByCorrelation.set(correlationId, reply);
+    },
+    getRejection: (correlationId: string) => state.rejectionByCorrelation.get(correlationId) ?? null,
+    upsertRejection: (correlationId: string, rejection: ReplyRejection) => {
+      state.rejectionByCorrelation.set(correlationId, rejection);
+    }
   };
 };
 
@@ -277,6 +298,9 @@ describe("reply resolution service", () => {
         expiresAt: "2026-03-21T08:10:00.000Z"
       }
     ];
+    const seenDedupeKeys = new Set<string>();
+    const resolvedByCorrelation = new Map<string, NormalizedResolvedReply>();
+    const rejectionByCorrelation = new Map<string, ReplyRejection>();
 
     const runtime = createBridgeReplyResolutionRuntime({
       repositories: {
@@ -290,7 +314,34 @@ describe("reply resolution service", () => {
 
           bindings.push(next);
         },
-        listAwaitingPromptAnchors: () => []
+        listAwaitingPromptAnchors: () => [],
+        hasSeenDedupeKey: (dedupeKey) => seenDedupeKeys.has(dedupeKey),
+        markDedupeKeySeen: (dedupeKey) => {
+          seenDedupeKeys.add(dedupeKey);
+        },
+        upsertResolvedReply: (entry) => {
+          if (entry.state === "accepted") {
+            resolvedByCorrelation.set(entry.correlationId, NormalizedResolvedReplySchema.parse(entry.reply));
+          }
+        },
+        getResolvedReplyByCorrelation: (correlationId) => {
+          const reply = resolvedByCorrelation.get(correlationId);
+          if (!reply) {
+            return null;
+          }
+
+          return {
+            correlationId,
+            state: "accepted" as const,
+            dedupeKey: reply.dedupeKey,
+            openId: reply.openId,
+            reply
+          };
+        },
+        upsertRejection: (correlationId, rejection) => {
+          rejectionByCorrelation.set(correlationId, rejection as ReplyRejection);
+        },
+        getRejectionByCorrelation: (correlationId) => rejectionByCorrelation.get(correlationId) ?? null
       }
     });
 

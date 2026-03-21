@@ -74,6 +74,12 @@ type ReplyResolutionStateStore = {
   listBindings: (openId: string) => BindingRecord[];
   upsertBinding: (binding: BindingRecord) => void;
   listAwaitingPromptAnchors: (openId: string) => AwaitingPromptAnchor[];
+  hasSeenDedupeKey: (dedupeKey: string) => boolean;
+  markDedupeKeySeen: (dedupeKey: string) => void;
+  getResolvedReply: (correlationId: string) => NormalizedResolvedReply | null;
+  upsertResolvedReply: (correlationId: string, reply: NormalizedResolvedReply) => void;
+  getRejection: (correlationId: string) => ReplyRejection | null;
+  upsertRejection: (correlationId: string, rejection: ReplyRejection) => void;
 };
 
 export type ReplyResolutionDependencies = {
@@ -132,9 +138,6 @@ const getAnchorCorrelationCandidates = (
 
 export const createReplyResolutionService = (deps: ReplyResolutionDependencies) => {
   const now = deps.now ?? (() => new Date());
-  const resolvedByCorrelation = new Map<string, NormalizedResolvedReply>();
-  const seenDedupeKeys = new Set<string>();
-  const lastRejectionByCorrelation = new Map<string, ReplyRejection>();
 
   const buildRejection = (
     base: {
@@ -151,7 +154,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
       ...base
     };
     if (correlationId) {
-      lastRejectionByCorrelation.set(correlationId, rejection);
+      deps.store.upsertRejection(correlationId, rejection);
     }
     return rejection;
   };
@@ -160,7 +163,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
     consumeNormalizedReply(input: NormalizedInboundReply): ReplyConsumeResult {
       const reply = input;
 
-      if (seenDedupeKeys.has(reply.dedupeKey)) {
+      if (deps.store.hasSeenDedupeKey(reply.dedupeKey)) {
         return buildRejection({
           reason: "duplicate_reply",
           openId: reply.openId,
@@ -170,7 +173,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
         });
       }
 
-      seenDedupeKeys.add(reply.dedupeKey);
+      deps.store.markDedupeKeySeen(reply.dedupeKey);
       const bindings = deps.store.listBindings(reply.openId);
       const nowIso = reply.receivedAt;
       const activeBinding = findSingleActiveBinding(bindings, nowIso);
@@ -263,7 +266,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
         state: "reply_received"
       });
 
-      resolvedByCorrelation.set(active.correlationId, resolvedReply);
+      deps.store.upsertResolvedReply(active.correlationId, resolvedReply);
 
       return {
         status: "accepted",
@@ -277,7 +280,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
       nowIso?: string;
     }): ReplyPollResult {
       const nowIso = input.nowIso ?? asIso(now());
-      const resolved = resolvedByCorrelation.get(input.correlationId);
+      const resolved = deps.store.getResolvedReply(input.correlationId);
       if (resolved) {
         return {
           status: "success",
@@ -285,7 +288,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
         };
       }
 
-      const rejection = lastRejectionByCorrelation.get(input.correlationId);
+      const rejection = deps.store.getRejection(input.correlationId);
       if (rejection) {
         return {
           status: "rejected",

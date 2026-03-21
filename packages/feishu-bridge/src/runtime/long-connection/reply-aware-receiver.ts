@@ -8,7 +8,15 @@ export type ReplyAwareLongConnectionReceiverDependencies = Omit<
 > & {
   repositories: Pick<
     SqliteBridgeRepositories,
-    "listBindings" | "upsertBinding" | "listAwaitingPromptAnchors"
+    | "listBindings"
+    | "upsertBinding"
+    | "listAwaitingPromptAnchors"
+    | "hasSeenDedupeKey"
+    | "markDedupeKeySeen"
+    | "upsertResolvedReply"
+    | "getResolvedReplyByCorrelation"
+    | "upsertRejection"
+    | "getRejectionByCorrelation"
   >;
   replyResolutionNow?: () => Date;
 };

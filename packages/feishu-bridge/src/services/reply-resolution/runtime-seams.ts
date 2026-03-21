@@ -2,14 +2,24 @@ import type { SqliteBridgeRepositories } from "../../db/repositories.js";
 import type { NormalizedInboundReply } from "../inbound/index.js";
 import {
   createReplyResolutionService,
+  NormalizedResolvedReplySchema,
   type ReplyConsumeResult,
-  type ReplyPollResult
+  type ReplyPollResult,
+  type ReplyRejection
 } from "./reply-resolution-service.js";
 
 export type BridgeReplyResolutionRuntimeDependencies = {
   repositories: Pick<
     SqliteBridgeRepositories,
-    "listBindings" | "upsertBinding" | "listAwaitingPromptAnchors"
+    | "listBindings"
+    | "upsertBinding"
+    | "listAwaitingPromptAnchors"
+    | "hasSeenDedupeKey"
+    | "markDedupeKeySeen"
+    | "upsertResolvedReply"
+    | "getResolvedReplyByCorrelation"
+    | "upsertRejection"
+    | "getRejectionByCorrelation"
   >;
   now?: () => Date;
 };
@@ -24,9 +34,37 @@ export const createBridgeReplyResolutionRuntime = (
 ): BridgeReplyResolutionRuntime => {
   const service = createReplyResolutionService({
     store: {
-      listBindings: deps.repositories.listBindings,
-      upsertBinding: deps.repositories.upsertBinding,
-      listAwaitingPromptAnchors: deps.repositories.listAwaitingPromptAnchors
+      listBindings: (openId) => deps.repositories.listBindings(openId),
+      upsertBinding: (binding) => deps.repositories.upsertBinding(binding),
+      listAwaitingPromptAnchors: (openId) => deps.repositories.listAwaitingPromptAnchors(openId),
+      hasSeenDedupeKey: (dedupeKey) => deps.repositories.hasSeenDedupeKey(dedupeKey),
+      markDedupeKeySeen: (dedupeKey) => deps.repositories.markDedupeKeySeen(dedupeKey),
+      getResolvedReply: (correlationId) => {
+        const entry = deps.repositories.getResolvedReplyByCorrelation(correlationId);
+        if (!entry || entry.state !== "accepted") {
+          return null;
+        }
+
+        return NormalizedResolvedReplySchema.parse(entry.reply);
+      },
+      upsertResolvedReply: (correlationId, reply) => {
+        deps.repositories.upsertResolvedReply({
+          correlationId,
+          state: "accepted",
+          dedupeKey: reply.dedupeKey,
+          openId: reply.openId,
+          reply
+        });
+      },
+      getRejection: (correlationId) => {
+        const rejection = deps.repositories.getRejectionByCorrelation(correlationId);
+        if (!rejection) {
+          return null;
+        }
+
+        return rejection as ReplyRejection;
+      },
+      upsertRejection: (correlationId, rejection) => deps.repositories.upsertRejection(correlationId, rejection)
     },
     now: deps.now
   });
