@@ -1,13 +1,29 @@
 {
   "name": "@feishu-opencode/feishu-bridge",
   "version": "0.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "opencode-bridge": "./dist/cli/opencode-bridge.js"
+  },
+  "files": [
+    "dist/"
+  ],
+  "scripts": {
+    "build:bridge": "tsup --config tsup.config.ts",
+    "prepack": "bun run build:bridge"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@feishu-opencode/shared": "workspace:*",
     "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@feishu-opencode/shared": "workspace:*",
+    "tsup": "^8.5.0"
   }
 }

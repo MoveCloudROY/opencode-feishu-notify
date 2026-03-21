@@ -7,6 +7,8 @@
     "packages/*"
   ],
   "scripts": {
+    "build:bridge": "bun run --cwd packages/feishu-bridge build:bridge",
+    "pack:bridge:smoke": "bash ./scripts/pack-bridge-smoke.sh",
     "docs:check": "bun run ./tests/docs/docs-check.ts",
     "typecheck": "tsc -b",
     "test": "vitest run --workspace vitest.workspace.ts"
