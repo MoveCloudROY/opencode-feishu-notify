@@ -37,6 +37,15 @@ export const REQUIRED_DOCS: readonly RequiredDoc[] = [
       "## Bridge configuration prerequisites",
       "## Current implementation boundary"
     ]
+  },
+  {
+    path: "README.md",
+    headings: [
+      "# feishu-opencode-plugin",
+      "## Bridge CLI 构建",
+      "## 快速开始",
+      "## 当前实现边界"
+    ]
   }
 ] as const;
 

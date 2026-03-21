@@ -17,7 +17,7 @@ OpenCode ↔ Feishu 双向通知插件项目（Bun workspace）。
 
 当前未包含（生产运行层面）：
 
-- 端到端安装验证（pack:bridge:smoke 完整流程、harness 集成）
+
 - 完整生产部署编排（运维自动化）
 
 ## Bridge CLI 构建

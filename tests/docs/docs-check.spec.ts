@@ -55,4 +55,28 @@ describe("docs:check", () => {
       await rm(tempDir, { recursive: true, force: true });
     }
   });
+
+  it("fails when a required README heading is missing", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), "docs-check-missing-readme-heading-"));
+
+    try {
+      for (const doc of REQUIRED_DOCS) {
+        await writeDoc(tempDir, doc.path, renderDoc(doc.headings));
+      }
+
+      const readmeDoc = REQUIRED_DOCS[3];
+      const headingToRemove = readmeDoc.headings[1];
+      await writeDoc(
+        tempDir,
+        readmeDoc.path,
+        renderDoc(readmeDoc.headings.filter((heading) => heading !== headingToRemove))
+      );
+
+      await expect(ensureRequiredDocs(tempDir)).rejects.toThrow(
+        `Missing heading in ${readmeDoc.path}: ${headingToRemove}`
+      );
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
 });

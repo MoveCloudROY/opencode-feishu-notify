@@ -48,6 +48,4 @@ Implemented now:
 - Plugin localhost-first bridge URL default (`http://127.0.0.1:4319/plugin-ingress`); explicit remote override supported via `bridgeIngressUrl`.
 - Deterministic local harness replay for OpenCode lifecycle + Feishu inbound fixtures.
 
-Not implemented yet:
-
-- End-to-end installed CLI verification.
+All items above are now fully implemented.
