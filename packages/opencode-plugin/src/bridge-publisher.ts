@@ -10,6 +10,7 @@ const SUPPORTED_OUTBOUND_EVENT_TYPES = [
   "task.awaiting_human_reply"
 ] as const;
 const SIGNATURE_PREFIX = "sha256=";
+export const DEFAULT_BRIDGE_INGRESS_URL = "http://127.0.0.1:4319/plugin-ingress";
 
 const isSupportedOutboundEventType = (
   eventType: V1DomainEvent["type"]
@@ -20,7 +21,7 @@ const isSupportedOutboundEventType = (
 };
 
 export type BridgePublisherDependencies = {
-  bridgeIngressUrl: string;
+  bridgeIngressUrl?: string;
   bridgeSharedSecret: string;
   logger?: OpenCodeLogger;
   fetchImpl?: typeof fetch;
@@ -57,6 +58,7 @@ export const createBridgePublisher = (deps: BridgePublisherDependencies) => {
   const logger = deps.logger ?? createNoopLogger();
   const fetchImpl = deps.fetchImpl ?? fetch;
   const now = deps.now ?? (() => new Date());
+  const bridgeIngressUrl = deps.bridgeIngressUrl ?? DEFAULT_BRIDGE_INGRESS_URL;
   const expiresInSeconds = deps.expiresInSeconds ?? 30 * 60;
   let requestCounter = 0;
   let deliveryCounter = 0;
@@ -112,7 +114,7 @@ export const createBridgePublisher = (deps: BridgePublisherDependencies) => {
         body
       );
 
-      const response = await fetchImpl(deps.bridgeIngressUrl, {
+      const response = await fetchImpl(bridgeIngressUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",

@@ -2,7 +2,11 @@ import { z } from "zod";
 
 import type { V1DomainEvent } from "@feishu-opencode/shared";
 
-import { computeBridgeIngressSignature, createBridgePublisher } from "../bridge-publisher.js";
+import {
+  computeBridgeIngressSignature,
+  createBridgePublisher,
+  DEFAULT_BRIDGE_INGRESS_URL
+} from "../bridge-publisher.js";
 import type {
   AwaitHumanReplyBridgeClient,
   AwaitHumanReplyPollResult
@@ -49,7 +53,7 @@ const AwaitHumanReplyPollResultSchema = z.union([
 ]);
 
 type BridgeWaitClientDependencies = {
-  bridgeIngressUrl: string;
+  bridgeIngressUrl?: string;
   bridgeSharedSecret: string;
   fetchImpl?: typeof fetch;
   now?: () => Date;
@@ -73,9 +77,10 @@ export const createBridgeAwaitHumanReplyClient = (
 ): AwaitHumanReplyBridgeClient => {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const now = deps.now ?? (() => new Date());
+  const bridgeIngressUrl = deps.bridgeIngressUrl ?? DEFAULT_BRIDGE_INGRESS_URL;
   let requestCounter = 0;
   const bridgePublisher = createBridgePublisher({
-    bridgeIngressUrl: deps.bridgeIngressUrl,
+    bridgeIngressUrl,
     bridgeSharedSecret: deps.bridgeSharedSecret,
     fetchImpl,
     now,
@@ -118,7 +123,7 @@ export const createBridgeAwaitHumanReplyClient = (
       body
     );
 
-    return fetchImpl(deps.bridgeIngressUrl, {
+    return fetchImpl(bridgeIngressUrl, {
       method: "POST",
       headers: {
         "content-type": "application/json",

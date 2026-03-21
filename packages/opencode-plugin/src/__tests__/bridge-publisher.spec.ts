@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EXPECTED_V1_DOMAIN_EVENT_FIXTURES } from "@feishu-opencode/shared";
 
-import { computeBridgeIngressSignature, createBridgePublisher } from "../bridge-publisher.js";
+import {
+  computeBridgeIngressSignature,
+  createBridgePublisher,
+  DEFAULT_BRIDGE_INGRESS_URL
+} from "../bridge-publisher.js";
 
 describe("bridge publisher", () => {
   const ingressUrl = "https://bridge.local/plugin-ingress";
@@ -63,6 +67,46 @@ describe("bridge publisher", () => {
       state: "pending",
       attemptCount: 0
     });
+  });
+
+  it("uses default bridge ingress URL when bridgeIngressUrl is not provided", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ accepted: true }), { status: 202 })
+    );
+    const publisher = createBridgePublisher({
+      bridgeSharedSecret: sharedSecret,
+      fetchImpl,
+      now: () => now,
+      requestIdFactory: () => "req-default",
+      deliveryIdFactory: () => "delivery-default"
+    });
+    const event = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((candidate) => candidate.type === "task.completed")!;
+
+    await publisher.publish(event);
+
+    const [url] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe(DEFAULT_BRIDGE_INGRESS_URL);
+  });
+
+  it("uses explicit bridgeIngressUrl override over default", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ accepted: true }), { status: 202 })
+    );
+    const customUrl = "https://bridge.remote.example.com/plugin-ingress";
+    const publisher = createBridgePublisher({
+      bridgeIngressUrl: customUrl,
+      bridgeSharedSecret: sharedSecret,
+      fetchImpl,
+      now: () => now,
+      requestIdFactory: () => "req-override",
+      deliveryIdFactory: () => "delivery-override"
+    });
+    const event = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((candidate) => candidate.type === "task.completed")!;
+
+    await publisher.publish(event);
+
+    const [url] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe(customUrl);
   });
 
   it("skips unsupported outbound domain event types safely", async () => {
