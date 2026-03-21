@@ -40,17 +40,17 @@ describe("docs:check", () => {
         await writeDoc(tempDir, doc.path, renderDoc(doc.headings));
       }
 
-      // Remove the third heading (## 使用流程) from README.md
-      const readmeDoc = REQUIRED_DOCS[0];
-      const headingToRemove = readmeDoc.headings[2];
+      // Remove the only heading (# 文档索引) from docs/index.md — a non-README doc
+      const indexDoc = REQUIRED_DOCS[1];
+      const headingToRemove = indexDoc.headings[0];
       await writeDoc(
         tempDir,
-        readmeDoc.path,
-        renderDoc(readmeDoc.headings.filter((heading) => heading !== headingToRemove))
+        indexDoc.path,
+        renderDoc(indexDoc.headings.filter((heading) => heading !== headingToRemove))
       );
 
       await expect(ensureRequiredDocs(tempDir)).rejects.toThrow(
-        `Missing heading in ${readmeDoc.path}: ${headingToRemove}`
+        `Missing heading in ${indexDoc.path}: ${headingToRemove}`
       );
     } finally {
       await rm(tempDir, { recursive: true, force: true });

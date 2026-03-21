@@ -25,7 +25,7 @@ opencode-bridge start
 - `0`：收到停止信号后优雅退出
 - `1`：配置验证失败或启动错误
 
-### `opencode-bridge --help`
+### 帮助选项 `--help`
 
 打印使用说明并退出（退出码 `0`）。
 
