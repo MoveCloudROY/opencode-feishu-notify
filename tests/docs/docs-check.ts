@@ -8,44 +8,38 @@ type RequiredDoc = {
 
 export const REQUIRED_DOCS: readonly RequiredDoc[] = [
   {
-    path: "docs/architecture/overview.md",
-    headings: [
-      "# Wave 1 Architecture Overview",
-      "## Current implementation status",
-      "## Architecture split",
-      "## Wave 1 data flow",
-      "## Constraints and non-goals"
-    ]
-  },
-  {
-    path: "docs/contracts/domain-events.md",
-    headings: [
-      "# Wave 1 Domain Events Contract",
-      "## Canonical event types",
-      "## Canonical user key",
-      "## Inbound Feishu event guardrails",
-      "## Correlation guardrail",
-      "## Delivery state constraints"
-    ]
-  },
-  {
-    path: "docs/operations/feishu-app-setup.md",
-    headings: [
-      "# Feishu App Setup Prerequisites (Wave 1)",
-      "## Enterprise self-built app prerequisites",
-      "## Long-connection prerequisites",
-      "## Bridge configuration prerequisites",
-      "## Current implementation boundary"
-    ]
-  },
-  {
     path: "README.md",
     headings: [
       "# feishu-opencode-plugin",
-      "## Bridge CLI 构建",
       "## 快速开始",
-      "## 当前实现边界"
+      "## 使用流程",
+      "## 开发与测试",
+      "## 文档索引"
     ]
+  },
+  {
+    path: "docs/index.md",
+    headings: ["# 文档索引"]
+  },
+  {
+    path: "docs/getting-started.md",
+    headings: ["# 快速入门指南"]
+  },
+  {
+    path: "docs/core-concepts.md",
+    headings: ["# 核心概念"]
+  },
+  {
+    path: "docs/architecture.md",
+    headings: ["# 架构说明"]
+  },
+  {
+    path: "docs/features/overview.md",
+    headings: ["# 功能总览"]
+  },
+  {
+    path: "docs/apis/overview.md",
+    headings: ["# 接口总览"]
   }
 ] as const;
 
