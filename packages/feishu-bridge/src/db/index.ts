@@ -3,9 +3,11 @@ export {
   BindingRecordSchema,
   InboundEventLedgerEntrySchema,
   OutboundDeliveryLedgerEntrySchema,
+  ResolvedReplyLedgerEntrySchema,
   type BindingRecord,
   type InboundEventLedgerEntry,
-  type OutboundDeliveryLedgerEntry
+  type OutboundDeliveryLedgerEntry,
+  type ResolvedReplyLedgerEntry
 } from "./contracts.js";
 export { createSqliteBridgeRepositories, SqliteBridgeRepositories } from "./repositories.js";
 export { SQLITE_MIGRATIONS, type SqliteMigration } from "./migrations.js";

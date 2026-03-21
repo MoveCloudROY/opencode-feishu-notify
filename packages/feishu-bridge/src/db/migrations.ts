@@ -83,5 +83,30 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_inbound_event_expiry
         ON inbound_event_ledger(expires_at);
     `
+  },
+  {
+    version: 2,
+    description: "persist resolved reply ledger and dedupe keys",
+    sql: `
+      CREATE TABLE IF NOT EXISTS resolved_reply_ledger (
+        correlation_id TEXT PRIMARY KEY,
+        state TEXT NOT NULL CHECK (state IN ('accepted', 'rejected')),
+        dedupe_key TEXT NOT NULL,
+        open_id TEXT NOT NULL,
+        reply_json TEXT,
+        rejection_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        write_actor TEXT NOT NULL CHECK (write_actor = '${BRIDGE_WRITE_ACTOR}')
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_resolved_reply_ledger_dedupe
+        ON resolved_reply_ledger(dedupe_key);
+
+      CREATE TABLE IF NOT EXISTS seen_dedupe_keys (
+        dedupe_key TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL
+      );
+    `
   }
 ];

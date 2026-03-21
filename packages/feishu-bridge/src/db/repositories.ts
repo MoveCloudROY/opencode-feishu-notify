@@ -1,16 +1,26 @@
 import { assertSingleActiveAwaitingHumanTask } from "@feishu-opencode/shared";
+import { z } from "zod";
 
 import {
   BRIDGE_WRITE_ACTOR,
   BindingRecordSchema,
   InboundEventLedgerEntrySchema,
   OutboundDeliveryLedgerEntrySchema,
+  ResolvedReplyLedgerEntrySchema,
   type BindingRecord,
   type InboundEventLedgerEntry,
-  type OutboundDeliveryLedgerEntry
+  type OutboundDeliveryLedgerEntry,
+  type ResolvedReplyLedgerEntry
 } from "./contracts.js";
 import type { StorageDriver } from "./driver-port.js";
 import type { AwaitingPromptAnchor } from "../services/reply-resolution/reply-resolution-service.js";
+
+const RejectionRecordSchema = z
+  .object({
+    dedupeKey: z.string().min(1),
+    openId: z.string().min(1)
+  })
+  .catchall(z.unknown());
 
 const jsonStringify = (value: Record<string, unknown>): string => JSON.stringify(value);
 
@@ -38,6 +48,33 @@ const toBindingRecord = (row: {
     state: row.state,
     createdAt: row.created_at,
     expiresAt: row.expires_at
+  });
+};
+
+const toResolvedReplyLedgerEntry = (row: {
+  correlation_id: string;
+  state: "accepted" | "rejected";
+  dedupe_key: string;
+  open_id: string;
+  reply_json: string | null;
+  rejection_json: string | null;
+}): ResolvedReplyLedgerEntry => {
+  if (row.state === "accepted") {
+    return ResolvedReplyLedgerEntrySchema.parse({
+      correlationId: row.correlation_id,
+      state: "accepted",
+      dedupeKey: row.dedupe_key,
+      openId: row.open_id,
+      reply: parseJsonRecord(row.reply_json ?? "{}")
+    });
+  }
+
+  return ResolvedReplyLedgerEntrySchema.parse({
+    correlationId: row.correlation_id,
+    state: "rejected",
+    dedupeKey: row.dedupe_key,
+    openId: row.open_id,
+    rejection: parseJsonRecord(row.rejection_json ?? "{}")
   });
 };
 
@@ -155,6 +192,116 @@ export class SqliteBridgeRepositories {
         providerMessageId: row.provider_message_id,
         correlationId: row.correlation_id
       }));
+  }
+
+  public upsertResolvedReply(entry: ResolvedReplyLedgerEntry): void {
+    const ledger = ResolvedReplyLedgerEntrySchema.parse(entry);
+
+    this.markDedupeKeySeen(ledger.dedupeKey);
+
+    this.db
+      .query(
+        `INSERT INTO resolved_reply_ledger (
+          correlation_id,
+          state,
+          dedupe_key,
+          open_id,
+          reply_json,
+          rejection_json,
+          created_at,
+          updated_at,
+          write_actor
+        )
+        VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
+        ON CONFLICT(correlation_id) DO UPDATE SET
+          state = excluded.state,
+          dedupe_key = excluded.dedupe_key,
+          open_id = excluded.open_id,
+          reply_json = excluded.reply_json,
+          rejection_json = excluded.rejection_json,
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+          write_actor = excluded.write_actor`
+      )
+      .run(
+        ledger.correlationId,
+        ledger.state,
+        ledger.dedupeKey,
+        ledger.openId,
+        ledger.state === "accepted" ? jsonStringify(ledger.reply) : null,
+        ledger.state === "rejected" ? jsonStringify(ledger.rejection) : null,
+        BRIDGE_WRITE_ACTOR
+      );
+  }
+
+  public getResolvedReplyByCorrelation(correlationId: string): ResolvedReplyLedgerEntry | null {
+    const row = this.db
+      .query<
+        {
+          correlation_id: string;
+          state: "accepted" | "rejected";
+          dedupe_key: string;
+          open_id: string;
+          reply_json: string | null;
+          rejection_json: string | null;
+        },
+        [string]
+      >(
+        `SELECT correlation_id, state, dedupe_key, open_id, reply_json, rejection_json
+         FROM resolved_reply_ledger
+         WHERE correlation_id = ?`
+      )
+      .get(correlationId);
+
+    if (!row) {
+      return null;
+    }
+
+    return toResolvedReplyLedgerEntry(row);
+  }
+
+  public hasSeenDedupeKey(dedupeKey: string): boolean {
+    const row = this.db
+      .query<{ dedupe_key: string }, [string]>(
+        `SELECT dedupe_key
+         FROM seen_dedupe_keys
+         WHERE dedupe_key = ?`
+      )
+      .get(dedupeKey);
+
+    return row !== null;
+  }
+
+  public markDedupeKeySeen(dedupeKey: string): void {
+    this.db
+      .query(
+        `INSERT OR IGNORE INTO seen_dedupe_keys (
+          dedupe_key,
+          created_at
+        )
+        VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
+      )
+      .run(dedupeKey);
+  }
+
+  public upsertRejection(correlationId: string, rejection: object): void {
+    const parsed = RejectionRecordSchema.parse(rejection);
+
+    this.upsertResolvedReply({
+      correlationId,
+      state: "rejected",
+      dedupeKey: parsed.dedupeKey,
+      openId: parsed.openId,
+      rejection: parsed
+    });
+  }
+
+  public getRejectionByCorrelation(correlationId: string): object | null {
+    const ledger = this.getResolvedReplyByCorrelation(correlationId);
+    if (!ledger || ledger.state !== "rejected") {
+      return null;
+    }
+
+    return ledger.rejection;
   }
 
   public expireBindings(nowIsoTimestamp: string): number {

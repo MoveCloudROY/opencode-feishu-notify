@@ -5,6 +5,8 @@ export const BRIDGE_WRITE_ACTOR = "feishu-bridge" as const;
 const BindingStateSchema = z.enum(["awaiting_human_reply", "reply_received", "expired"]);
 const DeliveryStateSchema = z.enum(["pending", "processing", "delivered", "failed"]);
 
+const JsonObjectSchema = z.record(z.string(), z.unknown());
+
 export const OutboundDeliveryLedgerEntrySchema = z.object({
   deliveryId: z.string().min(1),
   dedupeKey: z.string().min(1),
@@ -46,6 +48,28 @@ export const BindingRecordSchema = z.object({
   expiresAt: z.string().datetime()
 });
 
+const ResolvedReplyAcceptedLedgerEntrySchema = z.object({
+  correlationId: z.string().min(1),
+  state: z.literal("accepted"),
+  dedupeKey: z.string().min(1),
+  openId: z.string().min(1),
+  reply: JsonObjectSchema
+});
+
+const ResolvedReplyRejectedLedgerEntrySchema = z.object({
+  correlationId: z.string().min(1),
+  state: z.literal("rejected"),
+  dedupeKey: z.string().min(1),
+  openId: z.string().min(1),
+  rejection: JsonObjectSchema
+});
+
+export const ResolvedReplyLedgerEntrySchema = z.discriminatedUnion("state", [
+  ResolvedReplyAcceptedLedgerEntrySchema,
+  ResolvedReplyRejectedLedgerEntrySchema
+]);
+
 export type BindingRecord = z.infer<typeof BindingRecordSchema>;
 export type OutboundDeliveryLedgerEntry = z.infer<typeof OutboundDeliveryLedgerEntrySchema>;
 export type InboundEventLedgerEntry = z.infer<typeof InboundEventLedgerEntrySchema>;
+export type ResolvedReplyLedgerEntry = z.infer<typeof ResolvedReplyLedgerEntrySchema>;
