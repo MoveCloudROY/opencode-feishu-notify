@@ -1,16 +1,20 @@
 import type { StorageDriver } from "../db/driver-port.js";
 import { prepareSqliteDatabase } from "../db/sqlite.js";
-import type { LongConnectionReceiver } from "../runtime/long-connection/receiver.js";
+import { createReplyAwareLongConnectionReceiver, type ReplyAwareLongConnectionReceiverDependencies } from "../runtime/long-connection/reply-aware-receiver.js";
 import {
   attachLongConnectionReceiver,
   type LongConnectionRuntime
 } from "../runtime/long-connection/runtime.js";
+import type { NodeHttpHost } from "../server/http-host.js";
 
 export type BridgeAppDependencies = {
   storage: StorageDriver;
   ingressHandler: (request: Request) => Promise<Response>;
   longConnectionRuntime: LongConnectionRuntime;
-  inboundReceiver: LongConnectionReceiver;
+  httpHost: NodeHttpHost;
+  repositories: ReplyAwareLongConnectionReceiverDependencies["repositories"] & {
+    upsertInboundEvent: ReplyAwareLongConnectionReceiverDependencies["persistInboundEvent"];
+  };
   outboundDispatch?: () => Promise<void>;
 };
 
@@ -23,23 +27,39 @@ export const createBridgeApp = (deps: BridgeAppDependencies): BridgeApp => {
   return {
     start: async () => {
       prepareSqliteDatabase(deps.storage);
-      attachLongConnectionReceiver(deps.longConnectionRuntime, async (envelope) => {
-        await deps.inboundReceiver.handleEnvelope(envelope);
+
+      const { receiver } = createReplyAwareLongConnectionReceiver({
+        repositories: deps.repositories,
+        persistInboundEvent: (entry) => deps.repositories.upsertInboundEvent(entry),
+        enqueueNormalizedReply: async () => {}
       });
 
+      attachLongConnectionReceiver(deps.longConnectionRuntime, async (envelope) => {
+        await receiver.handleEnvelope(envelope);
+      });
+
+      let httpHostStarted = false;
       try {
         await deps.longConnectionRuntime.start();
+        await deps.outboundDispatch?.();
+        await deps.httpHost.start();
+        httpHostStarted = true;
       } catch (error) {
         try {
-          await deps.longConnectionRuntime.stop();
+          if (httpHostStarted) {
+            await deps.httpHost.stop();
+          }
         } finally {
-          deps.storage.close();
+          await deps.longConnectionRuntime.stop();
         }
+
+        deps.storage.close();
 
         throw error;
       }
     },
     stop: async () => {
+      await deps.httpHost.stop();
       await deps.longConnectionRuntime.stop();
       deps.storage.close();
     }
