@@ -20,5 +20,19 @@ export default defineWorkspace([
         "tests/docs/**/*.spec.ts"
       ]
     }
+  },
+  {
+    resolve: {
+      alias: {
+        "@feishu-opencode/shared": `${rootDir}/packages/shared/src/index.ts`
+      }
+    },
+    test: {
+      name: "packages",
+      include: [
+        "packages/**/__tests__/**/*.spec.ts",
+        "packages/**/__tests__/**/*.test.ts"
+      ]
+    }
   }
 ]);

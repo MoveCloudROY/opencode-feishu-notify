@@ -1,5 +1,4 @@
 import { assertSingleActiveAwaitingHumanTask } from "@feishu-opencode/shared";
-import type { Database } from "bun:sqlite";
 
 import {
   BRIDGE_WRITE_ACTOR,
@@ -10,6 +9,7 @@ import {
   type InboundEventLedgerEntry,
   type OutboundDeliveryLedgerEntry
 } from "./contracts.js";
+import type { StorageDriver } from "./driver-port.js";
 import type { AwaitingPromptAnchor } from "../services/reply-resolution/reply-resolution-service.js";
 
 const jsonStringify = (value: Record<string, unknown>): string => JSON.stringify(value);
@@ -42,7 +42,7 @@ const toBindingRecord = (row: {
 };
 
 export class SqliteBridgeRepositories {
-  public constructor(private readonly db: Database) {}
+  public constructor(private readonly db: StorageDriver) {}
 
   public upsertBinding(input: BindingRecord): void {
     const binding = BindingRecordSchema.parse(input);
@@ -192,7 +192,7 @@ export class SqliteBridgeRepositories {
           updated_at,
           write_actor
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)`
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)`
       )
       .run(
         ledger.deliveryId,
@@ -352,6 +352,6 @@ export class SqliteBridgeRepositories {
   }
 }
 
-export const createSqliteBridgeRepositories = (db: Database): SqliteBridgeRepositories => {
+export const createSqliteBridgeRepositories = (db: StorageDriver): SqliteBridgeRepositories => {
   return new SqliteBridgeRepositories(db);
 };

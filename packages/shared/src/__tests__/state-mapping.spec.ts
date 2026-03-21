@@ -46,7 +46,7 @@ describe("fixture-driven state mapping", () => {
         }
       ])
     ).toThrowErrorMatchingInlineSnapshot(
-      '"Only one active awaiting-human task is allowed per user in v1. open_id=ou_123"'
+      `[Error: Only one active awaiting-human task is allowed per user in v1. open_id=ou_123]`
     );
   });
 });

@@ -34,7 +34,7 @@ describe("v1 domain contracts", () => {
   it("rejects unsupported callback types", () => {
     expect(() => assertSupportedInboundFeishuEventType("im.message.receive"))
       .toThrowErrorMatchingInlineSnapshot(
-        '"Unsupported Feishu callback/event type for v1: im.message.receive"'
+        `[Error: Unsupported Feishu callback/event type for v1: im.message.receive]`
       );
   });
 
@@ -88,7 +88,7 @@ describe("v1 domain contracts", () => {
 
     expect(() => assertSingleActiveAwaitingHumanTask(records))
       .toThrowErrorMatchingInlineSnapshot(
-        '"Only one active awaiting-human task is allowed per user in v1. open_id=ou_123"'
+        `[Error: Only one active awaiting-human task is allowed per user in v1. open_id=ou_123]`
       );
   });
 });

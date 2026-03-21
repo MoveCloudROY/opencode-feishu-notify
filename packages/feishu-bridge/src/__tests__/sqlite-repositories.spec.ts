@@ -117,7 +117,7 @@ describe("sqlite bridge repositories", () => {
         expiresAt: "2026-03-21T08:06:00.000Z"
       })
     ).toThrowErrorMatchingInlineSnapshot(
-      '"Only one active awaiting-human task is allowed per user in v1. open_id=ou_123"'
+      `[Error: Only one active awaiting-human task is allowed per user in v1. open_id=ou_123]`
     );
 
     expect(repos.expireBindings("2026-03-21T08:05:01.000Z")).toBe(1);
