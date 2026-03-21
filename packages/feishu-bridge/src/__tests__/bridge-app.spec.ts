@@ -144,7 +144,7 @@ describe("createBridgeApp", () => {
     const storageCloseIndex = callOrder.indexOf("storage.close");
 
     expect(runtimeStartIndex).toBeGreaterThan(-1);
-    expect(httpStopIndex).toBeGreaterThan(runtimeStartIndex);
+    expect(httpStopIndex).toBe(-1);
     expect(runtimeStopIndex).toBeGreaterThan(runtimeStartIndex);
     expect(storageCloseIndex).toBeGreaterThan(runtimeStopIndex);
   });
