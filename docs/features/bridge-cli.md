@@ -26,6 +26,11 @@ bun run build:bridge
 ```bash
 # 最小启动命令
 export BRIDGE_PLUGIN_SHARED_SECRET=your-secret-min-16-chars
+export BRIDGE_FEISHU_APP_ID=cli_xxx
+export BRIDGE_FEISHU_APP_SECRET=xxx
+export BRIDGE_FEISHU_APP_TOKEN=xxx
+export BRIDGE_FEISHU_ENCRYPT_KEY=xxx
+export BRIDGE_FEISHU_VERIFICATION_TOKEN=xxx
 opencode-bridge start
 ```
 
@@ -33,6 +38,68 @@ opencode-bridge start
 
 ```
 Bridge running at http://127.0.0.1:4319/plugin-ingress
+```
+
+### `opencode-bridge send-session-start`
+
+向飞书发送会话开始通知。需要飞书凭据环境变量（与 `start` 相同）。
+
+**必填参数：**
+- `--session-id <id>` — 测试会话 ID
+- `--open-id <id>` — 飞书用户 open_id
+
+**可选参数：**
+- `--task-id <id>` — 关联的任务 ID
+
+```bash
+opencode-bridge send-session-start \
+  --session-id sess-001 \
+  --open-id ou_xxx \
+  --task-id task-123
+```
+
+### `opencode-bridge send-session-status`
+
+向飞书发送会话状态更新。需要飞书凭据环境变量（与 `start` 相同）。
+
+**必填参数：**
+- `--session-id <id>` — 测试会话 ID
+- `--open-id <id>` — 飞书用户 open_id
+- `--status <status>` — 状态值：`completed`、`success`、`interrupted`、`awaiting_reply`、`awaiting_authorization`
+
+```bash
+opencode-bridge send-session-status \
+  --session-id sess-001 \
+  --open-id ou_xxx \
+  --status completed
+```
+
+### `opencode-bridge simulate-session-reply`
+
+离线模拟入站飞书回复，直接写入 SQLite，无需真实飞书连接。
+
+**必填参数：**
+- `--session-id <id>` — 已存在的测试会话 ID
+- `--reply-text <text>` — 模拟回复文本
+
+```bash
+opencode-bridge simulate-session-reply \
+  --session-id sess-001 \
+  --reply-text "approved"
+```
+
+### `opencode-bridge simulate-session-authorization`
+
+离线模拟授权决策，直接写入 SQLite，无需真实飞书连接。
+
+**必填参数：**
+- `--session-id <id>` — 已存在的测试会话 ID
+- `--decision <decision>` — 决策值：`approve` 或 `reject`
+
+```bash
+opencode-bridge simulate-session-authorization \
+  --session-id sess-001 \
+  --decision approve
 ```
 
 ### `opencode-bridge --help` / `opencode-bridge start --help`
@@ -43,7 +110,11 @@ Bridge running at http://127.0.0.1:4319/plugin-ingress
 Usage: opencode-bridge <command> [options]
 
 Commands:
-  start    Start the bridge server
+  start                           Start the bridge server
+  send-session-start              Send a session start notification to Feishu
+  send-session-status             Send a session status update to Feishu
+  simulate-session-reply          Simulate an inbound reply for a test session (offline)
+  simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
 Options:
   --help   Show this help message
@@ -54,6 +125,11 @@ Config (environment variables):
   BRIDGE_SQLITE_PATH                    Optional. Default: .data/feishu-bridge.sqlite
   BRIDGE_BINDING_TTL_SECONDS            Optional. Default: 86400
   BRIDGE_LEDGER_TTL_SECONDS             Optional. Default: 604800
+  BRIDGE_FEISHU_APP_ID                  Required for start. Feishu app ID.
+  BRIDGE_FEISHU_APP_SECRET              Required for start. Feishu app secret.
+  BRIDGE_FEISHU_APP_TOKEN               Required for start. Feishu app token.
+  BRIDGE_FEISHU_ENCRYPT_KEY             Required for start. Feishu encrypt key.
+  BRIDGE_FEISHU_VERIFICATION_TOKEN      Required for start. Feishu verification token.
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress
 ```
@@ -76,16 +152,23 @@ Bridge **没有** `stop` 子命令。停止方式：
 | `BRIDGE_SQLITE_PATH` | 可选 | `.data/feishu-bridge.sqlite` | 非空字符串 |
 | `BRIDGE_BINDING_TTL_SECONDS` | 可选 | `86400` | 正整数（秒） |
 | `BRIDGE_LEDGER_TTL_SECONDS` | 可选 | `604800` | 正整数（秒） |
+| `BRIDGE_FEISHU_APP_ID` | `start` / send 命令必填 | — | 飞书应用 App ID |
+| `BRIDGE_FEISHU_APP_SECRET` | `start` / send 命令必填 | — | 飞书应用 App Secret |
+| `BRIDGE_FEISHU_APP_TOKEN` | `start` / send 命令必填 | — | 飞书应用 App Token |
+| `BRIDGE_FEISHU_ENCRYPT_KEY` | `start` / send 命令必填 | — | 飞书加密密钥 |
+| `BRIDGE_FEISHU_VERIFICATION_TOKEN` | `start` / send 命令必填 | — | 飞书验证 Token |
 
 配置通过 Zod schema（`packages/feishu-bridge/src/config/schema.ts`）在启动时验证。验证失败时，CLI 输出错误信息并以退出码 `1` 退出。
+
+> **注意：** `simulate-session-reply` 和 `simulate-session-authorization` 不需要飞书凭据，可完全离线运行。
 
 ## 启动流程
 
 `opencode-bridge start` 执行以下步骤：
 
-1. 从环境变量加载并验证配置
+1. 从环境变量加载并验证配置（包括飞书凭据）
 2. 初始化 SQLite 存储驱动与仓储层
-3. 创建 Plugin Ingress 处理器、Node HTTP host、长连接运行时
+3. 创建 Plugin Ingress 处理器、Node HTTP host、`FeishuLongConnectionRuntime`
 4. 调用 `BridgeApp.start()`：执行 SQLite migration → 启动长连接运行时 → 启动 HTTP 服务
 5. 注册 SIGINT/SIGTERM 信号处理器
 6. 输出监听地址并保持运行
@@ -95,8 +178,11 @@ Bridge **没有** `stop` 子命令。停止方式：
 - CLI 入口：`packages/feishu-bridge/src/cli/opencode-bridge.ts`
 - 应用组合根：`packages/feishu-bridge/src/app/bridge-app.ts`
 - 配置 schema：`packages/feishu-bridge/src/config/schema.ts`
+- 飞书长连接运行时：`packages/feishu-bridge/src/runtime/long-connection/feishu-runtime.ts`
+- 飞书 HTTP 传输：`packages/feishu-bridge/src/feishu/http-transport.ts`
 
 ## 约束
 
 - 当前版本不支持通过环境变量覆盖 HTTP 监听地址（host/port 硬编码为 `127.0.0.1:4319`）
 - 仅支持单进程运行；无集群/多实例支持
+- `start` 命令在飞书凭据缺失时以退出码 `1` 退出，不会以 in-memory 模式降级启动

@@ -61,7 +61,7 @@ OpenCode (task lifecycle)
     ▼ 长连接
 [Feishu 飞书]
     发送消息 → 用户收到通知
-    用户回复 → InMemoryLongConnectionRuntime → ReplyAwareLongConnectionReceiver → SQLite
+    用户回复 → FeishuLongConnectionRuntime → ReplyAwareLongConnectionReceiver → SQLite
 ```
 
 ## 存储层设计
@@ -84,7 +84,7 @@ OpenCode (task lifecycle)
 - **本地优先**：Plugin 和 Bridge 默认在同一机器上运行，通过 localhost 通信；远端部署需要显式覆盖 `bridgeIngressUrl`
 - **无鉴权持久化**：HMAC 签名仅用于 Plugin → Bridge 的传输鉴权，SQLite 层不加密
 - **无生产部署编排**：本仓库不包含容器镜像、部署脚本或运维自动化
-- **长连接运行时**：`InMemoryLongConnectionRuntime` 当前用于测试/开发场景；连接真实飞书 SDK 需要企业凭据
+- **长连接运行时**：生产环境 `start` 命令使用 `FeishuLongConnectionRuntime`（真实飞书长连接 SDK，需要企业凭据）；测试中使用 `InMemoryLongConnectionRuntime`
 
 ## 测试边界
 

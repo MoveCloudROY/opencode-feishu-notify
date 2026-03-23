@@ -60,6 +60,13 @@ Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 | `BRIDGE_SQLITE_PATH` | 可选 | `.data/feishu-bridge.sqlite` | SQLite 数据库文件路径 |
 | `BRIDGE_BINDING_TTL_SECONDS` | 可选 | `86400` | 用户绑定记录有效期（秒） |
 | `BRIDGE_LEDGER_TTL_SECONDS` | 可选 | `604800` | 投递账本记录有效期（秒） |
+| `BRIDGE_FEISHU_APP_ID` | `start` 必填 | — | 飞书应用 App ID |
+| `BRIDGE_FEISHU_APP_SECRET` | `start` 必填 | — | 飞书应用 App Secret |
+| `BRIDGE_FEISHU_APP_TOKEN` | `start` 必填 | — | 飞书应用 App Token |
+| `BRIDGE_FEISHU_ENCRYPT_KEY` | `start` 必填 | — | 飞书加密密鑰 |
+| `BRIDGE_FEISHU_VERIFICATION_TOKEN` | `start` 必填 | — | 飞书验证 Token |
+
+Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`send-session-start`、`send-session-status`、`simulate-session-reply`、`simulate-session-authorization`）。详见 [Bridge CLI 文档](docs/features/bridge-cli.md)。
 
 ### Step 3: 安装和配置 Plugin
 

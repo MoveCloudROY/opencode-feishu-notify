@@ -115,3 +115,32 @@ const app = createBridgeApp({
 - 测试不发出真实网络请求（不连接飞书 API）
 - 测试不需要 `BRIDGE_PLUGIN_SHARED_SECRET` 环境变量（harness 内部硬编码测试密钥）
 - `InMemoryLongConnectionRuntime` 的内存状态不持久化；重启恢复测试使用持久化内存存储模拟
+
+## Bridge-Local 模拟命令
+
+`opencode-bridge` 提供两个离线模拟命令，无需真实飞书连接即可模拟入站事件：
+
+### `simulate-session-reply`
+
+直接向 SQLite 写入已解析回复，模拟用户在飞书中发送文本回复：
+
+```bash
+opencode-bridge simulate-session-reply \
+  --session-id sess-001 \
+  --reply-text "approved"
+```
+
+### `simulate-session-authorization`
+
+直接向 SQLite 写入授权决策，模拟用户批准或拒绝：
+
+```bash
+opencode-bridge simulate-session-authorization \
+  --session-id sess-001 \
+  --decision approve
+```
+
+这两个命令：
+- 不需要飞书凭据（`BRIDGE_FEISHU_*` 环境变量）
+- 直接操作 SQLite 数据库（通过 `BRIDGE_SQLITE_PATH` 配置）
+- 需要会话已通过 `send-session-start` 预先创建
