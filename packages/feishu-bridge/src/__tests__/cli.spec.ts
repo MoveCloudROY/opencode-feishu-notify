@@ -11,6 +11,10 @@ afterEach(() => {
 });
 
 describe("opencode-bridge cli wiring", () => {
+  const collectWrites = (calls: Array<Array<unknown>>): string => calls
+    .map((call) => String(call[0] ?? ""))
+    .join("");
+
   it("throws zod validation error when BRIDGE_PLUGIN_SHARED_SECRET is missing", () => {
     process.env = {};
 
@@ -80,5 +84,150 @@ describe("opencode-bridge cli wiring", () => {
     expect(deps.httpHost.address().path).toBe("/plugin-ingress");
 
     deps.storage.close();
+  });
+
+  it("prints help with session testing subcommands", async () => {
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const result = await runCli(["--help"]);
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+
+    expect(result).toBe(0);
+    expect(stdout).toContain("send-session-start");
+    expect(stdout).toContain("send-session-status");
+    expect(stdout).toContain("simulate-session-reply");
+    expect(stdout).toContain("simulate-session-authorization");
+
+    stdoutSpy.mockRestore();
+  });
+
+  it("requires --session-id for send-session-start", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli(["send-session-start"]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("--session-id");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("requires --open-id for send-session-start", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli(["send-session-start", "--session-id", "s1"]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("--open-id");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("rejects unsupported status for send-session-status", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli([
+      "send-session-status",
+      "--session-id",
+      "s1",
+      "--status",
+      "invalid_status",
+      "--open-id",
+      "ou_test"
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toMatch(/invalid|unsupported status/i);
+
+    stderrSpy.mockRestore();
+  });
+
+  it("accepts awaiting_authorization as a valid status", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli([
+      "send-session-status",
+      "--session-id",
+      "s1",
+      "--status",
+      "awaiting_authorization",
+      "--open-id",
+      "ou_test"
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).not.toBe(0);
+    expect(result).not.toBeNull();
+    expect(stderr).not.toMatch(/invalid|unsupported status/i);
+    expect(stderr).not.toContain("Unknown command");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("simulate-session-reply fails with missing session, not credentials", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli(["simulate-session-reply", "--session-id", "s1", "--reply-text", "ok"]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toMatch(/not found|session\s+(missing|not found|does not exist)/i);
+    expect(stderr).not.toContain("BRIDGE_PLUGIN_SHARED_SECRET");
+    expect(stderr).not.toContain("Unknown command");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("simulate-session-authorization fails with missing session, not credentials", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli([
+      "simulate-session-authorization",
+      "--session-id",
+      "s1",
+      "--decision",
+      "approve"
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toMatch(/not found|session\s+(missing|not found|does not exist)/i);
+    expect(stderr).not.toContain("BRIDGE_PLUGIN_SHARED_SECRET");
+    expect(stderr).not.toContain("Unknown command");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("rejects invalid authorization decision", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli([
+      "simulate-session-authorization",
+      "--session-id",
+      "s1",
+      "--decision",
+      "invalid_decision"
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toMatch(/invalid|approve|reject/i);
+
+    stderrSpy.mockRestore();
+  });
+
+  it("returns unknown command error for unknown-command", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli(["unknown-command"]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("Unknown command: unknown-command");
+
+    stderrSpy.mockRestore();
   });
 });

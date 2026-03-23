@@ -42,6 +42,10 @@ describe("feishu bridge package bin smoke", () => {
       const helpOutput = run("node", [binPath, "--help"], tmpInstallRoot);
 
       expect(helpOutput).toContain("Usage: opencode-bridge");
+      expect(helpOutput).toContain("send-session-start");
+      expect(helpOutput).toContain("send-session-status");
+      expect(helpOutput).toContain("simulate-session-reply");
+      expect(helpOutput).toContain("simulate-session-authorization");
     } finally {
       rmSync(tmpInstallRoot, { recursive: true, force: true });
       if (tarballPath) {
