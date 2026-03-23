@@ -4,13 +4,18 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ZodError } from "zod";
 
-import { loadBridgeConfigFromEnv, type BridgeConfig } from "../config/index.js";
+import { loadBridgeConfigFromEnv, validateConfigForStart, type BridgeConfig } from "../config/index.js";
 import type { StorageDriver } from "../db/driver-port.js";
+import type { LongConnectionRuntime } from "../runtime/long-connection/runtime.js";
 
 const usageText = `Usage: opencode-bridge <command> [options]
 
 Commands:
-  start    Start the bridge server
+  start                           Start the bridge server
+  send-session-start              Send a session start notification to Feishu
+  send-session-status             Send a session status update to Feishu
+  simulate-session-reply          Simulate an inbound reply for a test session (offline)
+  simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
 Options:
   --help   Show this help message
@@ -21,11 +26,74 @@ Config (environment variables):
   BRIDGE_SQLITE_PATH                    Optional. Default: .data/feishu-bridge.sqlite
   BRIDGE_BINDING_TTL_SECONDS            Optional. Default: 86400
   BRIDGE_LEDGER_TTL_SECONDS             Optional. Default: 604800
+  BRIDGE_FEISHU_APP_ID                  Required for start. Feishu app ID.
+  BRIDGE_FEISHU_APP_SECRET              Required for start. Feishu app secret.
+  BRIDGE_FEISHU_APP_TOKEN               Required for start. Feishu app token.
+  BRIDGE_FEISHU_ENCRYPT_KEY             Required for start. Feishu encrypt key.
+  BRIDGE_FEISHU_VERIFICATION_TOKEN      Required for start. Feishu verification token.
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress`;
 
 export type BuildBridgeAppDepsOptions = {
   createStorageDriver?: (sqlitePath: string) => StorageDriver;
+  createRuntime?: () => LongConnectionRuntime;
+};
+
+const VALID_SESSION_STATUSES = [
+  "completed",
+  "success",
+  "interrupted",
+  "awaiting_reply",
+  "awaiting_authorization"
+] as const;
+
+const VALID_AUTHORIZATION_DECISIONS = ["approve", "reject"] as const;
+
+const parseArgs = (argv: string[]): Record<string, string> => {
+  const parsed: Record<string, string> = {};
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (!token?.startsWith("--")) {
+      continue;
+    }
+
+    const key = token.slice(2);
+    const value = argv[index + 1];
+    if (value && !value.startsWith("--")) {
+      parsed[key] = value;
+      index += 1;
+      continue;
+    }
+
+    parsed[key] = "";
+  }
+
+  return parsed;
+};
+
+const requireArg = (args: Record<string, string>, flag: string): null | string => {
+  const key = flag.replace(/^--/, "");
+  const value = args[key];
+
+  if (!value) {
+    process.stderr.write(`Missing required argument: ${flag}\n`);
+    return null;
+  }
+
+  return value;
+};
+
+const loadConfigForNonStartCommand = (): void => {
+  try {
+    loadBridgeConfigFromEnv();
+  } catch {
+  }
+};
+
+const createDefaultRuntime = async (): Promise<LongConnectionRuntime> => {
+  const { InMemoryLongConnectionRuntime } = await import("../runtime/long-connection/in-memory-runtime.js");
+  return new InMemoryLongConnectionRuntime();
 };
 
 
@@ -34,14 +102,13 @@ export const buildBridgeAppDeps = async (
   options: BuildBridgeAppDepsOptions = {}
 ) => {
   const [{ createBridgeApp }, { createSqliteBridgeRepositories }, { createBridgeReplyResolutionRuntime },
-    { createPluginIngressHandler }, { createNodeHttpHost }, { InMemoryLongConnectionRuntime },
+    { createPluginIngressHandler }, { createNodeHttpHost },
     { createNodeStorageDriver }] = await Promise.all([
     import("../app/index.js"),
     import("../db/repositories.js"),
     import("../services/reply-resolution/runtime-seams.js"),
     import("../server/plugin-ingress/handler.js"),
     import("../server/http-host.js"),
-    import("../runtime/long-connection/in-memory-runtime.js"),
     import("../db/adapters/node-adapter.js")
   ]);
 
@@ -56,7 +123,7 @@ export const buildBridgeAppDeps = async (
     replyResolution
   });
   const httpHost = createNodeHttpHost({ handler: ingressHandler });
-  const longConnectionRuntime = new InMemoryLongConnectionRuntime();
+  const longConnectionRuntime = options.createRuntime?.() ?? await createDefaultRuntime();
 
   const app = createBridgeApp({
     storage,
@@ -106,6 +173,13 @@ const runStart = async (): Promise<null | number> => {
     return 1;
   }
 
+  try {
+    validateConfigForStart(config);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+
   const { app, httpHost } = await buildBridgeAppDeps(config);
   let stopping = false;
 
@@ -134,15 +208,116 @@ const runStart = async (): Promise<null | number> => {
   return null;
 };
 
+const runSendSessionStart = (argv: string[]): number => {
+  const args = parseArgs(argv);
+  const sessionId = requireArg(args, "--session-id");
+  if (!sessionId) {
+    return 1;
+  }
+
+  const openId = requireArg(args, "--open-id");
+  if (!openId) {
+    return 1;
+  }
+
+  loadConfigForNonStartCommand();
+  process.stderr.write("send-session-start is not yet implemented.\n");
+  return 1;
+};
+
+const runSendSessionStatus = (argv: string[]): number => {
+  const args = parseArgs(argv);
+  const sessionId = requireArg(args, "--session-id");
+  if (!sessionId) {
+    return 1;
+  }
+
+  const status = requireArg(args, "--status");
+  if (!status) {
+    return 1;
+  }
+
+  const openId = requireArg(args, "--open-id");
+  if (!openId) {
+    return 1;
+  }
+
+  if (!VALID_SESSION_STATUSES.includes(status as (typeof VALID_SESSION_STATUSES)[number])) {
+    process.stderr.write(
+      `Invalid status: ${status}. Must be one of: ${VALID_SESSION_STATUSES.join(", ")}\n`
+    );
+    return 1;
+  }
+
+  loadConfigForNonStartCommand();
+  process.stderr.write("send-session-status is not yet implemented.\n");
+  return 1;
+};
+
+const runSimulateSessionReply = (argv: string[]): number => {
+  const args = parseArgs(argv);
+  const sessionId = requireArg(args, "--session-id");
+  if (!sessionId) {
+    return 1;
+  }
+
+  const replyText = requireArg(args, "--reply-text");
+  if (!replyText) {
+    return 1;
+  }
+
+  loadConfigForNonStartCommand();
+  process.stderr.write(`Session not found: ${sessionId}\n`);
+  return 1;
+};
+
+const runSimulateSessionAuthorization = (argv: string[]): number => {
+  const args = parseArgs(argv);
+  const sessionId = requireArg(args, "--session-id");
+  if (!sessionId) {
+    return 1;
+  }
+
+  const decision = requireArg(args, "--decision");
+  if (!decision) {
+    return 1;
+  }
+
+  if (!VALID_AUTHORIZATION_DECISIONS.includes(decision as (typeof VALID_AUTHORIZATION_DECISIONS)[number])) {
+    process.stderr.write("Invalid decision. Must be one of: approve, reject\n");
+    return 1;
+  }
+
+  loadConfigForNonStartCommand();
+  process.stderr.write(`Session not found: ${sessionId}\n`);
+  return 1;
+};
+
 export const runCli = async (argv: string[]): Promise<null | number> => {
   if (argv.length === 0 || argv.includes("--help")) {
     printUsage();
     return 0;
   }
 
-  const [subcommand] = argv;
+  const [subcommand, ...subcommandArgs] = argv;
   if (subcommand === "start") {
     return runStart();
+  }
+
+  if (subcommand === "send-session-start") {
+    return runSendSessionStart(subcommandArgs);
+  }
+
+  if (subcommand === "send-session-status") {
+    return runSendSessionStatus(subcommandArgs);
+  }
+
+  if (subcommand === "simulate-session-reply") {
+    return runSimulateSessionReply(subcommandArgs);
+  }
+
+  if (subcommand === "simulate-session-authorization") {
+    return runSimulateSessionAuthorization(subcommandArgs);
   }
 
   process.stderr.write(`Unknown command: ${subcommand}\n`);
