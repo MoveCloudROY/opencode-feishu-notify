@@ -65,8 +65,81 @@ describe("opencode-bridge cli wiring", () => {
       BRIDGE_PLUGIN_SHARED_SECRET: "bridge-shared-secret-min-16",
       BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS: 300,
       BRIDGE_BINDING_TTL_SECONDS: 86400,
-      BRIDGE_LEDGER_TTL_SECONDS: 604800
+      BRIDGE_LEDGER_TTL_SECONDS: 604800,
+      BRIDGE_FEISHU_APP_ID: "app-id",
+      BRIDGE_FEISHU_APP_SECRET: "app-secret",
+      BRIDGE_FEISHU_APP_TOKEN: "app-token",
+      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
+      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
     }, {
+      createStorageDriver: () => ({
+        exec: () => {},
+        query: () => ({
+          all: () => [],
+          get: () => null,
+          run: () => ({ changes: 0 })
+        }),
+        transaction: (fn) => fn,
+        close: storageClose
+      }),
+      createRuntime: () => ({
+        setInboundHandler: () => {},
+        start: async () => {},
+        stop: async () => {}
+      })
+    });
+
+    expect(typeof deps.app.start).toBe("function");
+    expect(typeof deps.app.stop).toBe("function");
+    expect(deps.httpHost.address().path).toBe("/plugin-ingress");
+
+    deps.storage.close();
+  });
+
+  it("uses Feishu runtime by default and wires async outbound dispatch", async () => {
+    const storageClose = vi.fn();
+    const runtimeStub = {
+      setInboundHandler: vi.fn(),
+      start: vi.fn(async () => {}),
+      stop: vi.fn(async () => {})
+    };
+
+    const appModule = await import("../app/index.js");
+    const createBridgeAppSpy = vi
+      .spyOn(appModule, "createBridgeApp")
+      .mockReturnValue({ start: vi.fn(async () => {}), stop: vi.fn(async () => {}) });
+
+    const feishuRuntimeModule = await import("../runtime/long-connection/feishu-runtime.js");
+    const createFeishuRuntimeSpy = vi
+      .spyOn(feishuRuntimeModule, "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtimeStub);
+
+    const feishuTransportModule = await import("../feishu/http-transport.js");
+    const transportStub = { sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } })) };
+    const createFeishuHttpTransportSpy = vi
+      .spyOn(feishuTransportModule, "createFeishuHttpTransport")
+      .mockReturnValue(transportStub);
+
+    const outboundModule = await import("../services/outbound/index.js");
+    const deliverSpy = vi.fn(async () => ({ status: "skipped" as const, reason: "unsupported_event_type" as const }));
+    const createOutboundDeliveryServiceSpy = vi
+      .spyOn(outboundModule, "createOutboundDeliveryService")
+      .mockReturnValue({ deliver: deliverSpy });
+
+    const config = {
+      BRIDGE_SQLITE_PATH: ":memory:",
+      BRIDGE_PLUGIN_SHARED_SECRET: "bridge-shared-secret-min-16",
+      BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS: 300,
+      BRIDGE_BINDING_TTL_SECONDS: 86400,
+      BRIDGE_LEDGER_TTL_SECONDS: 604800,
+      BRIDGE_FEISHU_APP_ID: "app-id",
+      BRIDGE_FEISHU_APP_SECRET: "app-secret",
+      BRIDGE_FEISHU_APP_TOKEN: "app-token",
+      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
+      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+    };
+
+    await buildBridgeAppDeps(config, {
       createStorageDriver: () => ({
         exec: () => {},
         query: () => ({
@@ -79,11 +152,77 @@ describe("opencode-bridge cli wiring", () => {
       })
     });
 
-    expect(typeof deps.app.start).toBe("function");
-    expect(typeof deps.app.stop).toBe("function");
-    expect(deps.httpHost.address().path).toBe("/plugin-ingress");
+    expect(createFeishuRuntimeSpy).toHaveBeenCalledWith({
+      BRIDGE_FEISHU_APP_ID: config.BRIDGE_FEISHU_APP_ID,
+      BRIDGE_FEISHU_APP_SECRET: config.BRIDGE_FEISHU_APP_SECRET,
+      BRIDGE_FEISHU_APP_TOKEN: config.BRIDGE_FEISHU_APP_TOKEN,
+      BRIDGE_FEISHU_ENCRYPT_KEY: config.BRIDGE_FEISHU_ENCRYPT_KEY,
+      BRIDGE_FEISHU_VERIFICATION_TOKEN: config.BRIDGE_FEISHU_VERIFICATION_TOKEN
+    });
+    expect(createBridgeAppSpy).toHaveBeenCalledWith(expect.objectContaining({
+      longConnectionRuntime: runtimeStub,
+      outboundDispatch: expect.any(Function)
+    }));
 
-    deps.storage.close();
+    const createBridgeAppInput = createBridgeAppSpy.mock.calls[0]?.[0];
+    await expect(createBridgeAppInput?.outboundDispatch?.()).resolves.toBeUndefined();
+
+    expect(createFeishuHttpTransportSpy).toHaveBeenCalledWith({
+      BRIDGE_FEISHU_APP_ID: config.BRIDGE_FEISHU_APP_ID,
+      BRIDGE_FEISHU_APP_SECRET: config.BRIDGE_FEISHU_APP_SECRET,
+      BRIDGE_FEISHU_APP_TOKEN: config.BRIDGE_FEISHU_APP_TOKEN,
+      BRIDGE_FEISHU_ENCRYPT_KEY: config.BRIDGE_FEISHU_ENCRYPT_KEY,
+      BRIDGE_FEISHU_VERIFICATION_TOKEN: config.BRIDGE_FEISHU_VERIFICATION_TOKEN
+    });
+    expect(createOutboundDeliveryServiceSpy).toHaveBeenCalledWith(expect.objectContaining({
+      transport: transportStub,
+      ledger: expect.objectContaining({
+        recordOutboundDeliveryAttempt: expect.any(Function)
+      })
+    }));
+  });
+
+  it("forwards injected outboundDispatch to BridgeApp deps", async () => {
+    const outboundDispatch = vi.fn(async () => {});
+
+    const appModule = await import("../app/index.js");
+    const createBridgeAppSpy = vi
+      .spyOn(appModule, "createBridgeApp")
+      .mockReturnValue({ start: vi.fn(async () => {}), stop: vi.fn(async () => {}) });
+
+    await buildBridgeAppDeps({
+      BRIDGE_SQLITE_PATH: ":memory:",
+      BRIDGE_PLUGIN_SHARED_SECRET: "bridge-shared-secret-min-16",
+      BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS: 300,
+      BRIDGE_BINDING_TTL_SECONDS: 86400,
+      BRIDGE_LEDGER_TTL_SECONDS: 604800,
+      BRIDGE_FEISHU_APP_ID: "app-id",
+      BRIDGE_FEISHU_APP_SECRET: "app-secret",
+      BRIDGE_FEISHU_APP_TOKEN: "app-token",
+      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
+      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+    }, {
+      createStorageDriver: () => ({
+        exec: () => {},
+        query: () => ({
+          all: () => [],
+          get: () => null,
+          run: () => ({ changes: 0 })
+        }),
+        transaction: (fn) => fn,
+        close: () => {}
+      }),
+      createRuntime: () => ({
+        setInboundHandler: () => {},
+        start: async () => {},
+        stop: async () => {}
+      }),
+      outboundDispatch
+    });
+
+    expect(createBridgeAppSpy).toHaveBeenCalledWith(expect.objectContaining({
+      outboundDispatch
+    }));
   });
 
   it("prints help with session testing subcommands", async () => {

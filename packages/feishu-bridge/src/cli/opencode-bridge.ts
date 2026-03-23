@@ -4,7 +4,12 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ZodError } from "zod";
 
-import { loadBridgeConfigFromEnv, validateConfigForStart, type BridgeConfig } from "../config/index.js";
+import {
+  loadBridgeConfigFromEnv,
+  validateConfigForStart,
+  type BridgeConfig,
+  type BridgeFeishuConfig
+} from "../config/index.js";
 import type { StorageDriver } from "../db/driver-port.js";
 import type { LongConnectionRuntime } from "../runtime/long-connection/runtime.js";
 
@@ -36,7 +41,8 @@ Default listen address: http://127.0.0.1:4319/plugin-ingress`;
 
 export type BuildBridgeAppDepsOptions = {
   createStorageDriver?: (sqlitePath: string) => StorageDriver;
-  createRuntime?: () => LongConnectionRuntime;
+  createRuntime?: (config: BridgeFeishuConfig) => LongConnectionRuntime;
+  outboundDispatch?: () => Promise<void>;
 };
 
 const VALID_SESSION_STATUSES = [
@@ -91,9 +97,13 @@ const loadConfigForNonStartCommand = (): void => {
   }
 };
 
-const createDefaultRuntime = async (): Promise<LongConnectionRuntime> => {
-  const { InMemoryLongConnectionRuntime } = await import("../runtime/long-connection/in-memory-runtime.js");
-  return new InMemoryLongConnectionRuntime();
+const createDefaultRuntime = async (config: BridgeFeishuConfig): Promise<LongConnectionRuntime> => {
+  const { createFeishuLongConnectionRuntime } = await import("../runtime/long-connection/feishu-runtime.js");
+  return createFeishuLongConnectionRuntime(config);
+};
+
+const toFeishuConfig = (config: BridgeConfig): BridgeFeishuConfig => {
+  return validateConfigForStart(config);
 };
 
 
@@ -103,13 +113,15 @@ export const buildBridgeAppDeps = async (
 ) => {
   const [{ createBridgeApp }, { createSqliteBridgeRepositories }, { createBridgeReplyResolutionRuntime },
     { createPluginIngressHandler }, { createNodeHttpHost },
-    { createNodeStorageDriver }] = await Promise.all([
+    { createNodeStorageDriver }, { createFeishuHttpTransport }, { createOutboundDeliveryService }] = await Promise.all([
     import("../app/index.js"),
     import("../db/repositories.js"),
     import("../services/reply-resolution/runtime-seams.js"),
     import("../server/plugin-ingress/handler.js"),
     import("../server/http-host.js"),
-    import("../db/adapters/node-adapter.js")
+    import("../db/adapters/node-adapter.js"),
+    import("../feishu/http-transport.js"),
+    import("../services/outbound/index.js")
   ]);
 
   const storage = options.createStorageDriver
@@ -123,7 +135,22 @@ export const buildBridgeAppDeps = async (
     replyResolution
   });
   const httpHost = createNodeHttpHost({ handler: ingressHandler });
-  const longConnectionRuntime = options.createRuntime?.() ?? await createDefaultRuntime();
+  const feishuConfig = toFeishuConfig(config);
+  const longConnectionRuntime = options.createRuntime?.(feishuConfig) ?? await createDefaultRuntime(feishuConfig);
+  const outboundDispatch = options.outboundDispatch
+    ?? (() => {
+      const transport = createFeishuHttpTransport(feishuConfig);
+      const deliveryService = createOutboundDeliveryService({
+        transport,
+        ledger: {
+          recordOutboundDeliveryAttempt: repositories.recordOutboundDeliveryAttempt.bind(repositories)
+        }
+      });
+
+      return Promise.resolve().then(() => {
+        void deliveryService;
+      });
+    });
 
   const app = createBridgeApp({
     storage,
@@ -141,7 +168,8 @@ export const buildBridgeAppDeps = async (
       upsertRejection: repositories.upsertRejection.bind(repositories),
       getRejectionByCorrelation: repositories.getRejectionByCorrelation.bind(repositories),
       upsertInboundEvent: repositories.upsertInboundEvent.bind(repositories)
-    }
+    },
+    outboundDispatch
   });
 
   return {
@@ -174,7 +202,11 @@ const runStart = async (): Promise<null | number> => {
   }
 
   try {
-    validateConfigForStart(config);
+    const feishuConfig = validateConfigForStart(config);
+    config = {
+      ...config,
+      ...feishuConfig
+    };
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
