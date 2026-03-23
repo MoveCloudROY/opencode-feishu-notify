@@ -4,10 +4,7 @@ import { createFeishuLongConnectionRuntime } from "../runtime/long-connection/fe
 
 const config = {
   BRIDGE_FEISHU_APP_ID: "cli_app_id",
-  BRIDGE_FEISHU_APP_SECRET: "cli_app_secret",
-  BRIDGE_FEISHU_APP_TOKEN: "cli_app_token",
-  BRIDGE_FEISHU_ENCRYPT_KEY: "cli_encrypt_key",
-  BRIDGE_FEISHU_VERIFICATION_TOKEN: "cli_verification_token"
+  BRIDGE_FEISHU_APP_SECRET: "cli_app_secret"
 } as const;
 
 class MockWebSocket {

@@ -29,10 +29,7 @@ describe("bridge config", () => {
   it("validateConfigForStart throws when BRIDGE_FEISHU_APP_ID is missing", () => {
     const config = bridgeConfig.parseBridgeConfig({
       BRIDGE_PLUGIN_SHARED_SECRET: "super-secret-super-secret",
-      BRIDGE_FEISHU_APP_SECRET: "app-secret",
-      BRIDGE_FEISHU_APP_TOKEN: "app-token",
-      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+      BRIDGE_FEISHU_APP_SECRET: "app-secret"
     });
 
     expect(() => bridgeConfig.validateConfigForStart(config)).toThrow(
@@ -44,10 +41,7 @@ describe("bridge config", () => {
     const config = bridgeConfig.parseBridgeConfig({
       BRIDGE_PLUGIN_SHARED_SECRET: "super-secret-super-secret",
       BRIDGE_FEISHU_APP_ID: "app-id",
-      BRIDGE_FEISHU_APP_SECRET: "app-secret",
-      BRIDGE_FEISHU_APP_TOKEN: "app-token",
-      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+      BRIDGE_FEISHU_APP_SECRET: "app-secret"
     });
 
     expect(() => bridgeConfig.validateConfigForStart(config)).not.toThrow();

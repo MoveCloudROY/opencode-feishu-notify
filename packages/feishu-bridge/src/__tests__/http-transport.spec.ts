@@ -5,10 +5,7 @@ import { createFeishuHttpTransport } from "../feishu/http-transport.js";
 
 const baseConfig: BridgeFeishuConfig = {
   BRIDGE_FEISHU_APP_ID: "cli_app_id",
-  BRIDGE_FEISHU_APP_SECRET: "cli_app_secret",
-  BRIDGE_FEISHU_APP_TOKEN: "token",
-  BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt_key",
-  BRIDGE_FEISHU_VERIFICATION_TOKEN: "verification_token"
+  BRIDGE_FEISHU_APP_SECRET: "cli_app_secret"
 };
 
 describe("createFeishuHttpTransport", () => {

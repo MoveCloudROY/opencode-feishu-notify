@@ -38,9 +38,6 @@ Config (environment variables):
   BRIDGE_LEDGER_TTL_SECONDS             Optional. Default: 604800
   BRIDGE_FEISHU_APP_ID                  Required for start. Feishu app ID.
   BRIDGE_FEISHU_APP_SECRET              Required for start. Feishu app secret.
-  BRIDGE_FEISHU_APP_TOKEN               Required for start. Feishu app token.
-  BRIDGE_FEISHU_ENCRYPT_KEY             Required for start. Feishu encrypt key.
-  BRIDGE_FEISHU_VERIFICATION_TOKEN      Required for start. Feishu verification token.
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress`;
 

@@ -19,8 +19,7 @@ const signature = "feishu-long-connection";
 const buildLongConnectionUrl = (config: BridgeFeishuConfig): string => {
   const query = new URLSearchParams({
     app_id: config.BRIDGE_FEISHU_APP_ID,
-    app_secret: config.BRIDGE_FEISHU_APP_SECRET,
-    app_token: config.BRIDGE_FEISHU_APP_TOKEN
+    app_secret: config.BRIDGE_FEISHU_APP_SECRET
   });
   return `wss://open.feishu.cn/open-apis/ws/v1?${query.toString()}`;
 };

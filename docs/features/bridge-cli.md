@@ -28,9 +28,6 @@ bun run opencode-bridge -- --help
 export BRIDGE_PLUGIN_SHARED_SECRET=your-secret-min-16-chars
 export BRIDGE_FEISHU_APP_ID=cli_xxx
 export BRIDGE_FEISHU_APP_SECRET=xxx
-export BRIDGE_FEISHU_APP_TOKEN=xxx
-export BRIDGE_FEISHU_ENCRYPT_KEY=xxx
-export BRIDGE_FEISHU_VERIFICATION_TOKEN=xxx
 bun run opencode-bridge -- start
 ```
 
@@ -127,9 +124,6 @@ Config (environment variables):
   BRIDGE_LEDGER_TTL_SECONDS             Optional. Default: 604800
   BRIDGE_FEISHU_APP_ID                  Required for start. Feishu app ID.
   BRIDGE_FEISHU_APP_SECRET              Required for start. Feishu app secret.
-  BRIDGE_FEISHU_APP_TOKEN               Required for start. Feishu app token.
-  BRIDGE_FEISHU_ENCRYPT_KEY             Required for start. Feishu encrypt key.
-  BRIDGE_FEISHU_VERIFICATION_TOKEN      Required for start. Feishu verification token.
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress
 ```
@@ -158,9 +152,6 @@ Bridge **没有** `stop` 子命令。停止方式：
 | `BRIDGE_LEDGER_TTL_SECONDS` | 可选 | `604800` | 正整数（秒） |
 | `BRIDGE_FEISHU_APP_ID` | `start` / send 命令必填 | — | 飞书应用 App ID |
 | `BRIDGE_FEISHU_APP_SECRET` | `start` / send 命令必填 | — | 飞书应用 App Secret |
-| `BRIDGE_FEISHU_APP_TOKEN` | `start` / send 命令必填 | — | 飞书应用 App Token |
-| `BRIDGE_FEISHU_ENCRYPT_KEY` | `start` / send 命令必填 | — | 飞书加密密钥 |
-| `BRIDGE_FEISHU_VERIFICATION_TOKEN` | `start` / send 命令必填 | — | 飞书验证 Token |
 
 配置通过 Zod schema（`packages/feishu-bridge/src/config/schema.ts`）在启动时验证。验证失败时，CLI 输出错误信息并以退出码 `1` 退出。
 

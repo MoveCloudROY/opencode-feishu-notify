@@ -21,10 +21,7 @@ describe("opencode-bridge cli wiring", () => {
       BRIDGE_PLUGIN_SHARED_SECRET: "bridge-shared-secret-min-16",
       BRIDGE_SQLITE_PATH: ":memory:",
       BRIDGE_FEISHU_APP_ID: "app-id",
-      BRIDGE_FEISHU_APP_SECRET: "app-secret",
-      BRIDGE_FEISHU_APP_TOKEN: "app-token",
-      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+      BRIDGE_FEISHU_APP_SECRET: "app-secret"
     };
   };
 
@@ -80,10 +77,7 @@ describe("opencode-bridge cli wiring", () => {
       BRIDGE_BINDING_TTL_SECONDS: 86400,
       BRIDGE_LEDGER_TTL_SECONDS: 604800,
       BRIDGE_FEISHU_APP_ID: "app-id",
-      BRIDGE_FEISHU_APP_SECRET: "app-secret",
-      BRIDGE_FEISHU_APP_TOKEN: "app-token",
-      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+      BRIDGE_FEISHU_APP_SECRET: "app-secret"
     }, {
       createStorageDriver: () => ({
         exec: () => {},
@@ -146,10 +140,7 @@ describe("opencode-bridge cli wiring", () => {
       BRIDGE_BINDING_TTL_SECONDS: 86400,
       BRIDGE_LEDGER_TTL_SECONDS: 604800,
       BRIDGE_FEISHU_APP_ID: "app-id",
-      BRIDGE_FEISHU_APP_SECRET: "app-secret",
-      BRIDGE_FEISHU_APP_TOKEN: "app-token",
-      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+      BRIDGE_FEISHU_APP_SECRET: "app-secret"
     };
 
     await buildBridgeAppDeps(config, {
@@ -167,10 +158,7 @@ describe("opencode-bridge cli wiring", () => {
 
     expect(createFeishuRuntimeSpy).toHaveBeenCalledWith({
       BRIDGE_FEISHU_APP_ID: config.BRIDGE_FEISHU_APP_ID,
-      BRIDGE_FEISHU_APP_SECRET: config.BRIDGE_FEISHU_APP_SECRET,
-      BRIDGE_FEISHU_APP_TOKEN: config.BRIDGE_FEISHU_APP_TOKEN,
-      BRIDGE_FEISHU_ENCRYPT_KEY: config.BRIDGE_FEISHU_ENCRYPT_KEY,
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: config.BRIDGE_FEISHU_VERIFICATION_TOKEN
+      BRIDGE_FEISHU_APP_SECRET: config.BRIDGE_FEISHU_APP_SECRET
     });
     expect(createBridgeAppSpy).toHaveBeenCalledWith(expect.objectContaining({
       longConnectionRuntime: runtimeStub,
@@ -182,10 +170,7 @@ describe("opencode-bridge cli wiring", () => {
 
     expect(createFeishuHttpTransportSpy).toHaveBeenCalledWith({
       BRIDGE_FEISHU_APP_ID: config.BRIDGE_FEISHU_APP_ID,
-      BRIDGE_FEISHU_APP_SECRET: config.BRIDGE_FEISHU_APP_SECRET,
-      BRIDGE_FEISHU_APP_TOKEN: config.BRIDGE_FEISHU_APP_TOKEN,
-      BRIDGE_FEISHU_ENCRYPT_KEY: config.BRIDGE_FEISHU_ENCRYPT_KEY,
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: config.BRIDGE_FEISHU_VERIFICATION_TOKEN
+      BRIDGE_FEISHU_APP_SECRET: config.BRIDGE_FEISHU_APP_SECRET
     });
     expect(createOutboundDeliveryServiceSpy).toHaveBeenCalledWith(expect.objectContaining({
       transport: transportStub,
@@ -210,10 +195,7 @@ describe("opencode-bridge cli wiring", () => {
       BRIDGE_BINDING_TTL_SECONDS: 86400,
       BRIDGE_LEDGER_TTL_SECONDS: 604800,
       BRIDGE_FEISHU_APP_ID: "app-id",
-      BRIDGE_FEISHU_APP_SECRET: "app-secret",
-      BRIDGE_FEISHU_APP_TOKEN: "app-token",
-      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
-      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+      BRIDGE_FEISHU_APP_SECRET: "app-secret"
     }, {
       createStorageDriver: () => ({
         exec: () => {},
