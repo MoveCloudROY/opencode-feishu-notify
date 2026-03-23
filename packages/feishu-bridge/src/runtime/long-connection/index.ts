@@ -11,6 +11,7 @@ export {
   type LongConnectionInboundHandler,
   type LongConnectionRuntime
 } from "./runtime.js";
+export { createFeishuLongConnectionRuntime } from "./feishu-runtime.js";
 export {
   createReplyAwareLongConnectionReceiver,
   type ReplyAwareLongConnectionReceiverDependencies
