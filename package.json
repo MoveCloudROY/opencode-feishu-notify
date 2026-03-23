@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "build:bridge": "bun run --cwd packages/feishu-bridge build:bridge",
+    "opencode-bridge": "node ./scripts/opencode-bridge-cli.mjs",
     "pack:bridge:smoke": "bash ./scripts/pack-bridge-smoke.sh",
     "docs:check": "bun run ./tests/docs/docs-check.ts",
     "typecheck": "tsc -b",

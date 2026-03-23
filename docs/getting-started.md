@@ -87,3 +87,4 @@ bun run docs:check
 | `bun run test` | 运行全部测试 |
 | `bun run docs:check` | 验证文档契约 |
 | `bun run build:bridge` | 构建 Bridge CLI |
+| `bun run opencode-bridge -- <args>` | 从仓库源码运行 Bridge CLI |

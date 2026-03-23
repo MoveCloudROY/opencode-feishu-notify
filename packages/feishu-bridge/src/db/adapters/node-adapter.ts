@@ -1,8 +1,17 @@
 import BetterSqlite3 from "better-sqlite3";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 
 import type { StorageDriver } from "../driver-port.js";
 
 export const createNodeStorageDriver = (sqlitePath: string): StorageDriver => {
+  if (sqlitePath !== ":memory:") {
+    const sqliteDir = dirname(sqlitePath);
+    if (sqliteDir !== ".") {
+      mkdirSync(sqliteDir, { recursive: true });
+    }
+  }
+
   const db = new BetterSqlite3(sqlitePath);
 
   return {

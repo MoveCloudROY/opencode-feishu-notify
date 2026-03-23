@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 
 import { type V1DomainEvent } from "@feishu-opencode/shared";
 
+import { resolveBridgeSharedSecret } from "./bridge-config.js";
 import { createNoopLogger, type OpenCodeLogger } from "./logger.js";
 
 const SUPPORTED_OUTBOUND_EVENT_TYPES = [
@@ -22,9 +23,10 @@ const isSupportedOutboundEventType = (
 
 export type BridgePublisherDependencies = {
   bridgeIngressUrl?: string;
-  bridgeSharedSecret: string;
+  bridgeSharedSecret?: string;
   logger?: OpenCodeLogger;
   fetchImpl?: typeof fetch;
+  env?: NodeJS.ProcessEnv;
   now?: () => Date;
   expiresInSeconds?: number;
   requestIdFactory?: () => string;
@@ -59,6 +61,10 @@ export const createBridgePublisher = (deps: BridgePublisherDependencies) => {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const now = deps.now ?? (() => new Date());
   const bridgeIngressUrl = deps.bridgeIngressUrl ?? DEFAULT_BRIDGE_INGRESS_URL;
+  const bridgeSharedSecret = resolveBridgeSharedSecret({
+    bridgeSharedSecret: deps.bridgeSharedSecret,
+    env: deps.env ?? process.env
+  });
   const expiresInSeconds = deps.expiresInSeconds ?? 30 * 60;
   let requestCounter = 0;
   let deliveryCounter = 0;
@@ -109,7 +115,7 @@ export const createBridgePublisher = (deps: BridgePublisherDependencies) => {
 
       const body = JSON.stringify(payload);
       const signature = computeBridgeIngressSignature(
-        deps.bridgeSharedSecret,
+        bridgeSharedSecret,
         unixTimestampSeconds,
         body
       );

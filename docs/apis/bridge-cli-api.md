@@ -10,7 +10,7 @@
 
 **语法：**
 ```
-opencode-bridge start
+bun run opencode-bridge -- start
 ```
 
 **行为：**
@@ -30,8 +30,8 @@ opencode-bridge start
 打印使用说明并退出（退出码 `0`）。
 
 ```
-opencode-bridge --help
-opencode-bridge start --help
+bun run opencode-bridge -- --help
+bun run opencode-bridge -- start --help
 ```
 
 输出示例：

@@ -38,14 +38,19 @@ bun install
 # 构建 Bridge CLI
 bun run build:bridge
 
-# 设置必填环境变量并启动
-export BRIDGE_PLUGIN_SHARED_SECRET=your-secret-min-16-chars
-opencode-bridge start
+# 配置环境变量（推荐：复制 .env.example 并填入真实值）
+cp .env.example .env
+# 编辑 .env，填入 BRIDGE_PLUGIN_SHARED_SECRET 等必填项
+
+# 启动（从源码运行，自动加载 .env）
+bun run opencode-bridge -- start
 
 # 查看帮助
-opencode-bridge --help
-opencode-bridge start --help
+bun run opencode-bridge -- --help
+bun run opencode-bridge -- start --help
 ```
+
+> 说明：仓库根目录提供了 `bun run opencode-bridge` 的 CLI 入口；首次运行前需要先执行 `bun run build:bridge` 生成 dist 产物。
 
 Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 
@@ -76,7 +81,7 @@ Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`
 2. 在 OpenCode 侧按[插件文档](https://opencode.ai/docs/plugins/)配置本地插件路径，指向 `packages/opencode-plugin`
 3. 插件默认连接本地 Bridge：`http://127.0.0.1:4319/plugin-ingress`
 4. 如需连接远端 Bridge，可通过插件的 `bridgeIngressUrl` 参数覆盖默认地址
-5. 在插件配置中设置 `bridgeSharedSecret`，与 `BRIDGE_PLUGIN_SHARED_SECRET` 保持一致
+5. 推荐通过环境变量 `BRIDGE_PLUGIN_SHARED_SECRET` 统一配置密钥；也可在插件配置中显式传入 `bridgeSharedSecret`（显式参数优先）
 
 ### Step 4: 验证链路
 

@@ -9,3 +9,6 @@ node_modules/
 tmp/
 
 bun.lock
+.opencode
+.data
+.env

@@ -24,7 +24,7 @@ BRIDGE_SQLITE_PATH=.data/feishu-bridge.sqlite
 
 # 自定义路径
 export BRIDGE_SQLITE_PATH=/var/data/bridge.sqlite
-opencode-bridge start
+bun run opencode-bridge -- start
 ```
 
 ## 重启恢复行为

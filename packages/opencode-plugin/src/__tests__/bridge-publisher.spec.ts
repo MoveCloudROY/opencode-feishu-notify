@@ -125,4 +125,79 @@ describe("bridge publisher", () => {
     expect(result).toEqual({ published: false, reason: "unsupported_event_type" });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+
+  it("falls back to BRIDGE_PLUGIN_SHARED_SECRET when bridgeSharedSecret is omitted", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ accepted: true }), { status: 202 })
+    );
+    const previousSecret = process.env.BRIDGE_PLUGIN_SHARED_SECRET;
+    process.env.BRIDGE_PLUGIN_SHARED_SECRET = "env-secret";
+
+    try {
+      const publisher = createBridgePublisher({
+        bridgeIngressUrl: ingressUrl,
+        fetchImpl,
+        now: () => now,
+        requestIdFactory: () => "req-env",
+        deliveryIdFactory: () => "delivery-env"
+      });
+      const event = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((candidate) => candidate.type === "task.completed")!;
+
+      await publisher.publish(event);
+
+      const [, init] = fetchImpl.mock.calls[0]!;
+      const requestInit = init as RequestInit;
+      const rawBody = requestInit.body as string;
+      const timestamp = String(Math.floor(now.getTime() / 1000));
+      const signature = computeBridgeIngressSignature("env-secret", timestamp, rawBody);
+
+      expect(requestInit.headers).toMatchObject({
+        "x-feishu-plugin-signature": signature
+      });
+    } finally {
+      if (previousSecret === undefined) {
+        delete process.env.BRIDGE_PLUGIN_SHARED_SECRET;
+      } else {
+        process.env.BRIDGE_PLUGIN_SHARED_SECRET = previousSecret;
+      }
+    }
+  });
+
+  it("prefers explicit bridgeSharedSecret over BRIDGE_PLUGIN_SHARED_SECRET env", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ accepted: true }), { status: 202 })
+    );
+    const previousSecret = process.env.BRIDGE_PLUGIN_SHARED_SECRET;
+    process.env.BRIDGE_PLUGIN_SHARED_SECRET = "env-secret";
+
+    try {
+      const publisher = createBridgePublisher({
+        bridgeIngressUrl: ingressUrl,
+        bridgeSharedSecret: "explicit-secret",
+        fetchImpl,
+        now: () => now,
+        requestIdFactory: () => "req-explicit",
+        deliveryIdFactory: () => "delivery-explicit"
+      });
+      const event = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((candidate) => candidate.type === "task.completed")!;
+
+      await publisher.publish(event);
+
+      const [, init] = fetchImpl.mock.calls[0]!;
+      const requestInit = init as RequestInit;
+      const rawBody = requestInit.body as string;
+      const timestamp = String(Math.floor(now.getTime() / 1000));
+      const signature = computeBridgeIngressSignature("explicit-secret", timestamp, rawBody);
+
+      expect(requestInit.headers).toMatchObject({
+        "x-feishu-plugin-signature": signature
+      });
+    } finally {
+      if (previousSecret === undefined) {
+        delete process.env.BRIDGE_PLUGIN_SHARED_SECRET;
+      } else {
+        process.env.BRIDGE_PLUGIN_SHARED_SECRET = previousSecret;
+      }
+    }
+  });
 });

@@ -12,7 +12,7 @@ bun run build:bridge
 # 输出：packages/feishu-bridge/dist/
 
 # 构建后可直接运行（需 Node 20+）
-./packages/feishu-bridge/dist/opencode-bridge --help
+bun run opencode-bridge -- --help
 ```
 
 构建由 `tsup` 完成，产物为 Node 20+ 可执行的 CJS bundle，入口为 `bin: opencode-bridge`。
@@ -31,7 +31,7 @@ export BRIDGE_FEISHU_APP_SECRET=xxx
 export BRIDGE_FEISHU_APP_TOKEN=xxx
 export BRIDGE_FEISHU_ENCRYPT_KEY=xxx
 export BRIDGE_FEISHU_VERIFICATION_TOKEN=xxx
-opencode-bridge start
+bun run opencode-bridge -- start
 ```
 
 启动成功后输出：
@@ -133,6 +133,10 @@ Config (environment variables):
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress
 ```
+
+> 在源码仓库中运行时，对应命令分别为：
+> - `bun run opencode-bridge -- --help`
+> - `bun run opencode-bridge -- start --help`
 
 ## 停止 Bridge
 

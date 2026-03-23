@@ -7,6 +7,7 @@ import {
   createBridgePublisher,
   DEFAULT_BRIDGE_INGRESS_URL
 } from "../bridge-publisher.js";
+import { resolveBridgeSharedSecret } from "../bridge-config.js";
 import type {
   AwaitHumanReplyBridgeClient,
   AwaitHumanReplyPollResult
@@ -54,8 +55,9 @@ const AwaitHumanReplyPollResultSchema = z.union([
 
 type BridgeWaitClientDependencies = {
   bridgeIngressUrl?: string;
-  bridgeSharedSecret: string;
+  bridgeSharedSecret?: string;
   fetchImpl?: typeof fetch;
+  env?: NodeJS.ProcessEnv;
   now?: () => Date;
   requestIdFactory?: () => string;
 };
@@ -78,10 +80,14 @@ export const createBridgeAwaitHumanReplyClient = (
   const fetchImpl = deps.fetchImpl ?? fetch;
   const now = deps.now ?? (() => new Date());
   const bridgeIngressUrl = deps.bridgeIngressUrl ?? DEFAULT_BRIDGE_INGRESS_URL;
+  const bridgeSharedSecret = resolveBridgeSharedSecret({
+    bridgeSharedSecret: deps.bridgeSharedSecret,
+    env: deps.env ?? process.env
+  });
   let requestCounter = 0;
   const bridgePublisher = createBridgePublisher({
     bridgeIngressUrl,
-    bridgeSharedSecret: deps.bridgeSharedSecret,
+    bridgeSharedSecret,
     fetchImpl,
     now,
     requestIdFactory: deps.requestIdFactory
@@ -118,7 +124,7 @@ export const createBridgeAwaitHumanReplyClient = (
     });
 
     const signature = computeBridgeIngressSignature(
-      deps.bridgeSharedSecret,
+      bridgeSharedSecret,
       unixTimestampSeconds,
       body
     );

@@ -12,7 +12,7 @@
 import { createBridgePublisher } from "@feishu-opencode/opencode-plugin";
 
 const publisher = createBridgePublisher({
-  bridgeSharedSecret: "your-secret-min-16-chars",  // 必填
+  // bridgeSharedSecret: "your-secret-min-16-chars",  // 可选：不传时回退读取 BRIDGE_PLUGIN_SHARED_SECRET
   bridgeIngressUrl: "http://127.0.0.1:4319/plugin-ingress",  // 可选，默认此值
   // logger?: OpenCodeLogger        // 可选，调试日志
   // fetchImpl?: typeof fetch       // 可选，自定义 fetch 实现
@@ -59,7 +59,7 @@ const result = await publisher.publish(event);
 import { createBridgeAwaitHumanReplyClient } from "@feishu-opencode/opencode-plugin";
 
 const client = createBridgeAwaitHumanReplyClient({
-  bridgeSharedSecret: "your-secret-min-16-chars",  // 必填
+  // bridgeSharedSecret: "your-secret-min-16-chars",  // 可选：不传时回退读取 BRIDGE_PLUGIN_SHARED_SECRET
   bridgeIngressUrl: "http://127.0.0.1:4319/plugin-ingress",  // 可选
   // fetchImpl?: typeof fetch
   // now?: () => Date
@@ -116,6 +116,7 @@ Bridge 返回非 `200` 时抛出异常。
 | 参数 | 默认值 |
 |---|---|
 | `bridgeIngressUrl` | `http://127.0.0.1:4319/plugin-ingress` |
+| `bridgeSharedSecret` | 若未显式传入，则读取 `BRIDGE_PLUGIN_SHARED_SECRET` |
 | 投递超时（`expiresInSeconds`） | `1800`（30 分钟） |
 
 ## 实现位置

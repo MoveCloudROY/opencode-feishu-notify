@@ -1,4 +1,5 @@
-import { readdir, readFile } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -8,6 +9,21 @@ import { createNodeStorageDriver } from "../db/adapters/node-adapter.js";
 import { prepareSqliteDatabase } from "../db/sqlite.js";
 
 describe("node sqlite adapter", () => {
+  it("creates parent directory for file-based sqlite path", async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), "bridge-sqlite-"));
+    const sqlitePath = join(tempRoot, "nested", "bridge.sqlite");
+
+    try {
+      const db = createNodeStorageDriver(sqlitePath);
+      prepareSqliteDatabase(db);
+      db.close();
+
+      await access(sqlitePath);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+
   it("runs migrations and supports repository round-trip CRUD", () => {
     const db = createNodeStorageDriver(":memory:");
     prepareSqliteDatabase(db);
