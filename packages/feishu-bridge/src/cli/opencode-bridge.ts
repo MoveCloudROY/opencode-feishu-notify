@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ZodError } from "zod";
 
@@ -13,6 +14,7 @@ import {
 import type { StorageDriver } from "../db/driver-port.js";
 import type { SqliteBridgeRepositories } from "../db/repositories.js";
 import type { TestSession, TestSessionState } from "../db/test-session-contracts.js";
+import type { NormalizedResolvedReply } from "../services/reply-resolution/reply-resolution-service.js";
 import type { FeishuMessageTransport } from "../feishu/message-api.js";
 import type { LongConnectionRuntime } from "../runtime/long-connection/runtime.js";
 
@@ -52,6 +54,14 @@ export type BuildSendCommandDepsOptions = {
   createStorageDriver?: (sqlitePath: string) => StorageDriver;
   createTransport?: (config: BridgeFeishuConfig) => FeishuMessageTransport;
   createRepositories?: (storage: StorageDriver) => Pick<SqliteBridgeRepositories, "upsertTestSession" | "getTestSession">;
+};
+
+export type BuildSimulateCommandDepsOptions = {
+  createStorageDriver?: (sqlitePath: string) => StorageDriver;
+  createRepositories?: (storage: StorageDriver) => Pick<
+    SqliteBridgeRepositories,
+    "getTestSession" | "upsertTestSession" | "upsertResolvedReply" | "upsertAuthorizationResult"
+  >;
 };
 
 const VALID_SESSION_STATUSES = [
@@ -103,6 +113,14 @@ const loadConfigForNonStartCommand = (): void => {
   try {
     loadBridgeConfigFromEnv();
   } catch {
+  }
+};
+
+const resolveOfflineSqlitePath = (): string => {
+  try {
+    return loadBridgeConfigFromEnv().BRIDGE_SQLITE_PATH;
+  } catch {
+    return process.env.BRIDGE_SQLITE_PATH?.trim() || ".data/feishu-bridge.sqlite";
   }
 };
 
@@ -211,6 +229,35 @@ export const buildSendCommandDeps = async (
     storage,
     repositories,
     transport
+  };
+};
+
+export const buildSimulateCommandDeps = async (
+  sqlitePath: string,
+  options: BuildSimulateCommandDepsOptions = {}
+) => {
+  const [{ createNodeStorageDriver }, { prepareSqliteDatabase }, { createSqliteBridgeRepositories }] = await Promise.all([
+    import("../db/adapters/node-adapter.js"),
+    import("../db/sqlite.js"),
+    import("../db/repositories.js")
+  ]);
+
+  if (!options.createStorageDriver && sqlitePath !== ":memory:") {
+    mkdirSync(dirname(sqlitePath), { recursive: true });
+  }
+
+  const storage = options.createStorageDriver
+    ? options.createStorageDriver(sqlitePath)
+    : createNodeStorageDriver(sqlitePath);
+  prepareSqliteDatabase(storage);
+
+  const repositories = options.createRepositories
+    ? options.createRepositories(storage)
+    : createSqliteBridgeRepositories(storage);
+
+  return {
+    storage,
+    repositories
   };
 };
 
@@ -483,7 +530,7 @@ const runSendSessionStatus = async (argv: string[]): Promise<number> => {
   }
 };
 
-const runSimulateSessionReply = (argv: string[]): number => {
+const runSimulateSessionReply = async (argv: string[]): Promise<number> => {
   const args = parseArgs(argv);
   const sessionId = requireArg(args, "--session-id");
   if (!sessionId) {
@@ -496,11 +543,48 @@ const runSimulateSessionReply = (argv: string[]): number => {
   }
 
   loadConfigForNonStartCommand();
-  process.stderr.write(`Session not found: ${sessionId}\n`);
-  return 1;
+
+  const deps = await buildSimulateCommandDeps(resolveOfflineSqlitePath());
+  try {
+    const session = deps.repositories.getTestSession(sessionId);
+    if (!session) {
+      process.stderr.write(`Session not found: ${sessionId}\n`);
+      return 1;
+    }
+
+    const receivedAt = new Date().toISOString();
+    const resolvedReply: NormalizedResolvedReply = {
+      sourceEventType: "im.message.receive_v1",
+      dedupeKey: `simulate:reply:${sessionId}:${Date.now()}`,
+      openId: session.openId,
+      taskId: session.taskId ?? sessionId,
+      correlationId: session.correlationId ?? `sim-${sessionId}`,
+      receivedAt,
+      replyText,
+      body: {}
+    };
+
+    deps.repositories.upsertResolvedReply({
+      correlationId: resolvedReply.correlationId,
+      state: "accepted",
+      dedupeKey: resolvedReply.dedupeKey,
+      openId: resolvedReply.openId,
+      reply: resolvedReply
+    });
+    deps.repositories.upsertTestSession({
+      ...session,
+      state: "completed",
+      updatedAt: receivedAt
+    });
+
+    process.stdout.write(`Reply simulated for session ${sessionId}.\n`);
+    return 0;
+  } finally {
+    deps.storage.close();
+  }
 };
 
-const runSimulateSessionAuthorization = (argv: string[]): number => {
+const runSimulateSessionAuthorization = async (argv: string[]): Promise<number> => {
   const args = parseArgs(argv);
   const sessionId = requireArg(args, "--session-id");
   if (!sessionId) {
@@ -518,8 +602,33 @@ const runSimulateSessionAuthorization = (argv: string[]): number => {
   }
 
   loadConfigForNonStartCommand();
-  process.stderr.write(`Session not found: ${sessionId}\n`);
-  return 1;
+
+  const deps = await buildSimulateCommandDeps(resolveOfflineSqlitePath());
+  try {
+    const session = deps.repositories.getTestSession(sessionId);
+    if (!session) {
+      process.stderr.write(`Session not found: ${sessionId}\n`);
+      return 1;
+    }
+
+    const decidedAt = new Date().toISOString();
+
+    deps.repositories.upsertAuthorizationResult({
+      sessionId,
+      decision: decision as "approve" | "reject",
+      decidedAt
+    });
+    deps.repositories.upsertTestSession({
+      ...session,
+      state: "completed",
+      updatedAt: decidedAt
+    });
+
+    process.stdout.write(`Authorization simulated for session ${sessionId}: ${decision}.\n`);
+    return 0;
+  } finally {
+    deps.storage.close();
+  }
 };
 
 export const runCli = async (argv: string[]): Promise<null | number> => {

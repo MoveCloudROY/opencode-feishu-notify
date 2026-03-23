@@ -8,6 +8,7 @@ const ORIGINAL_ENV = { ...process.env };
 
 afterEach(() => {
   process.env = { ...ORIGINAL_ENV };
+  vi.restoreAllMocks();
 });
 
 describe("opencode-bridge cli wiring", () => {
@@ -469,6 +470,134 @@ describe("opencode-bridge cli wiring", () => {
     }));
 
     stderrSpy.mockRestore();
+  });
+
+  it("simulate-session-reply persists resolved reply and completes session offline", async () => {
+    process.env = { BRIDGE_SQLITE_PATH: ":memory:" };
+
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const existingSession = {
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1",
+      correlationId: "corr-1",
+      state: "awaiting_reply" as const,
+      createdAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString()
+    };
+
+    const getTestSession = vi.fn(() => existingSession);
+    const upsertResolvedReply = vi.fn();
+    const upsertTestSession = vi.fn();
+
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        getTestSession,
+        upsertResolvedReply,
+        upsertTestSession
+      } as never);
+
+    const result = await runCli([
+      "simulate-session-reply",
+      "--session-id",
+      "session-1",
+      "--reply-text",
+      "approved"
+    ]);
+
+    expect(result).toBe(0);
+    expect(getTestSession).toHaveBeenCalledWith("session-1");
+    expect(upsertResolvedReply).toHaveBeenCalledWith(expect.objectContaining({
+      correlationId: "corr-1",
+      state: "accepted",
+      openId: "ou_test",
+      reply: expect.objectContaining({
+        sourceEventType: "im.message.receive_v1",
+        openId: "ou_test",
+        taskId: "task-1",
+        correlationId: "corr-1",
+        replyText: "approved",
+        body: {}
+      })
+    }));
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      state: "completed",
+      openId: "ou_test"
+    }));
+
+    const stderr = collectWrites(stderrSpy.mock.calls);
+    expect(stderr).not.toContain("BRIDGE_PLUGIN_SHARED_SECRET");
+
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    expect(stdout).toContain("Reply simulated for session session-1.");
+
+    stderrSpy.mockRestore();
+    stdoutSpy.mockRestore();
+  });
+
+  it("simulate-session-authorization persists approve decision and completes session offline", async () => {
+    process.env = { BRIDGE_SQLITE_PATH: ":memory:" };
+
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const existingSession = {
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1",
+      correlationId: "corr-1",
+      state: "awaiting_authorization" as const,
+      createdAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString()
+    };
+
+    const getTestSession = vi.fn(() => existingSession);
+    const upsertAuthorizationResult = vi.fn();
+    const upsertTestSession = vi.fn();
+
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        getTestSession,
+        upsertAuthorizationResult,
+        upsertTestSession
+      } as never);
+
+    const result = await runCli([
+      "simulate-session-authorization",
+      "--session-id",
+      "session-1",
+      "--decision",
+      "approve"
+    ]);
+
+    expect(result).toBe(0);
+    expect(getTestSession).toHaveBeenCalledWith("session-1");
+    expect(upsertAuthorizationResult).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      decision: "approve",
+      decidedAt: expect.any(String)
+    }));
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      state: "completed",
+      openId: "ou_test"
+    }));
+
+    const stderr = collectWrites(stderrSpy.mock.calls);
+    expect(stderr).not.toContain("BRIDGE_PLUGIN_SHARED_SECRET");
+
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    expect(stdout).toContain("Authorization simulated for session session-1: approve.");
+
+    stderrSpy.mockRestore();
+    stdoutSpy.mockRestore();
   });
 
   it("simulate-session-reply fails with missing session, not credentials", async () => {
