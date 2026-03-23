@@ -2,6 +2,12 @@ import { assertSingleActiveAwaitingHumanTask } from "@feishu-opencode/shared";
 import { z } from "zod";
 
 import {
+  AuthorizationResultSchema,
+  TestSessionSchema,
+  type AuthorizationResult,
+  type TestSession
+} from "./test-session-contracts.js";
+import {
   BRIDGE_WRITE_ACTOR,
   BindingRecordSchema,
   InboundEventLedgerEntrySchema,
@@ -31,6 +37,14 @@ const parseJsonRecord = (raw: string): Record<string, unknown> => {
   }
 
   return parsed as Record<string, unknown>;
+};
+
+const toUnixMs = (isoTimestamp: string): number => {
+  return Date.parse(isoTimestamp);
+};
+
+const toIsoTimestamp = (unixMs: number): string => {
+  return new Date(unixMs).toISOString();
 };
 
 const toBindingRecord = (row: {
@@ -78,8 +92,154 @@ const toResolvedReplyLedgerEntry = (row: {
   });
 };
 
+const toTestSession = (row: {
+  session_id: string;
+  open_id: string;
+  task_id: string | null;
+  correlation_id: string | null;
+  state: TestSession["state"];
+  created_at: number;
+  updated_at: number;
+  expires_at: number | null;
+  last_provider_message_id: string | null;
+}): TestSession => {
+  return TestSessionSchema.parse({
+    sessionId: row.session_id,
+    openId: row.open_id,
+    taskId: row.task_id ?? undefined,
+    correlationId: row.correlation_id ?? undefined,
+    state: row.state,
+    createdAt: toIsoTimestamp(row.created_at),
+    updatedAt: toIsoTimestamp(row.updated_at),
+    expiresAt: row.expires_at === null ? undefined : toIsoTimestamp(row.expires_at),
+    lastProviderMessageId: row.last_provider_message_id ?? undefined
+  });
+};
+
+const toAuthorizationResult = (row: {
+  session_id: string;
+  decision: AuthorizationResult["decision"];
+  decided_at: number;
+}): AuthorizationResult => {
+  return AuthorizationResultSchema.parse({
+    sessionId: row.session_id,
+    decision: row.decision,
+    decidedAt: toIsoTimestamp(row.decided_at)
+  });
+};
+
 export class SqliteBridgeRepositories {
   public constructor(private readonly db: StorageDriver) {}
+
+  public upsertTestSession(input: TestSession): void {
+    const session = TestSessionSchema.parse(input);
+
+    this.db
+      .query(
+        `INSERT INTO test_sessions (
+          session_id,
+          open_id,
+          task_id,
+          correlation_id,
+          state,
+          created_at,
+          updated_at,
+          expires_at,
+          last_provider_message_id
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(session_id) DO UPDATE SET
+          open_id = excluded.open_id,
+          task_id = excluded.task_id,
+          correlation_id = excluded.correlation_id,
+          state = excluded.state,
+          created_at = excluded.created_at,
+          updated_at = excluded.updated_at,
+          expires_at = excluded.expires_at,
+          last_provider_message_id = excluded.last_provider_message_id`
+      )
+      .run(
+        session.sessionId,
+        session.openId,
+        session.taskId ?? null,
+        session.correlationId ?? null,
+        session.state,
+        toUnixMs(session.createdAt),
+        toUnixMs(session.updatedAt),
+        session.expiresAt ? toUnixMs(session.expiresAt) : null,
+        session.lastProviderMessageId ?? null
+      );
+  }
+
+  public getTestSession(sessionId: string): TestSession | null {
+    const row = this.db
+      .query<
+        {
+          session_id: string;
+          open_id: string;
+          task_id: string | null;
+          correlation_id: string | null;
+          state: TestSession["state"];
+          created_at: number;
+          updated_at: number;
+          expires_at: number | null;
+          last_provider_message_id: string | null;
+        },
+        [string]
+      >(
+        `SELECT session_id, open_id, task_id, correlation_id, state, created_at, updated_at, expires_at, last_provider_message_id
+         FROM test_sessions
+         WHERE session_id = ?`
+      )
+      .get(sessionId);
+
+    if (!row) {
+      return null;
+    }
+
+    return toTestSession(row);
+  }
+
+  public upsertAuthorizationResult(input: AuthorizationResult): void {
+    const result = AuthorizationResultSchema.parse(input);
+
+    this.db
+      .query(
+        `INSERT INTO authorization_results (
+          session_id,
+          decision,
+          decided_at
+        )
+        VALUES (?, ?, ?)
+        ON CONFLICT(session_id) DO UPDATE SET
+          decision = excluded.decision,
+          decided_at = excluded.decided_at`
+      )
+      .run(result.sessionId, result.decision, toUnixMs(result.decidedAt));
+  }
+
+  public getAuthorizationResult(sessionId: string): AuthorizationResult | null {
+    const row = this.db
+      .query<
+        {
+          session_id: string;
+          decision: AuthorizationResult["decision"];
+          decided_at: number;
+        },
+        [string]
+      >(
+        `SELECT session_id, decision, decided_at
+         FROM authorization_results
+         WHERE session_id = ?`
+      )
+      .get(sessionId);
+
+    if (!row) {
+      return null;
+    }
+
+    return toAuthorizationResult(row);
+  }
 
   public upsertBinding(input: BindingRecord): void {
     const binding = BindingRecordSchema.parse(input);

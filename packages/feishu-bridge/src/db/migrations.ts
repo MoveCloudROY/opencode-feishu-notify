@@ -108,5 +108,28 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
         created_at TEXT NOT NULL
       );
     `
+  },
+  {
+    version: 3,
+    description: "persist test sessions and authorization results",
+    sql: `
+      CREATE TABLE IF NOT EXISTS test_sessions (
+        session_id TEXT PRIMARY KEY,
+        open_id TEXT NOT NULL,
+        task_id TEXT,
+        correlation_id TEXT,
+        state TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        expires_at INTEGER,
+        last_provider_message_id TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS authorization_results (
+        session_id TEXT PRIMARY KEY,
+        decision TEXT NOT NULL CHECK (decision IN ('approve', 'reject')),
+        decided_at INTEGER NOT NULL
+      );
+    `
   }
 ];

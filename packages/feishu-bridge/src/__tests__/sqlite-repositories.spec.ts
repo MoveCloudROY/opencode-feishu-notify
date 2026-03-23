@@ -125,4 +125,85 @@ describe("sqlite bridge repositories", () => {
 
     db.close();
   });
+
+  it("persists test sessions and authorization decisions", () => {
+    const db = initializeInMemorySqliteDatabase();
+    const repos = createSqliteBridgeRepositories(db);
+
+    repos.upsertTestSession({
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1",
+      correlationId: "corr-1",
+      state: "awaiting_authorization",
+      createdAt: "2026-03-21T08:00:00.000Z",
+      updatedAt: "2026-03-21T08:01:00.000Z",
+      expiresAt: "2026-03-21T08:30:00.000Z",
+      lastProviderMessageId: "om_msg_1"
+    });
+
+    expect(repos.getTestSession("session-1")).toEqual({
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1",
+      correlationId: "corr-1",
+      state: "awaiting_authorization",
+      createdAt: "2026-03-21T08:00:00.000Z",
+      updatedAt: "2026-03-21T08:01:00.000Z",
+      expiresAt: "2026-03-21T08:30:00.000Z",
+      lastProviderMessageId: "om_msg_1"
+    });
+
+    repos.upsertTestSession({
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1b",
+      correlationId: "corr-1b",
+      state: "success",
+      createdAt: "2026-03-21T08:00:00.000Z",
+      updatedAt: "2026-03-21T08:02:00.000Z",
+      expiresAt: "2026-03-21T08:45:00.000Z",
+      lastProviderMessageId: "om_msg_2"
+    });
+
+    expect(repos.getTestSession("session-1")).toEqual({
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1b",
+      correlationId: "corr-1b",
+      state: "success",
+      createdAt: "2026-03-21T08:00:00.000Z",
+      updatedAt: "2026-03-21T08:02:00.000Z",
+      expiresAt: "2026-03-21T08:45:00.000Z",
+      lastProviderMessageId: "om_msg_2"
+    });
+    expect(repos.getTestSession("missing-session")).toBeNull();
+
+    repos.upsertAuthorizationResult({
+      sessionId: "session-1",
+      decision: "approve",
+      decidedAt: "2026-03-21T08:03:00.000Z"
+    });
+
+    expect(repos.getAuthorizationResult("session-1")).toEqual({
+      sessionId: "session-1",
+      decision: "approve",
+      decidedAt: "2026-03-21T08:03:00.000Z"
+    });
+
+    repos.upsertAuthorizationResult({
+      sessionId: "session-1",
+      decision: "reject",
+      decidedAt: "2026-03-21T08:04:00.000Z"
+    });
+
+    expect(repos.getAuthorizationResult("session-1")).toEqual({
+      sessionId: "session-1",
+      decision: "reject",
+      decidedAt: "2026-03-21T08:04:00.000Z"
+    });
+    expect(repos.getAuthorizationResult("missing-session")).toBeNull();
+
+    db.close();
+  });
 });
