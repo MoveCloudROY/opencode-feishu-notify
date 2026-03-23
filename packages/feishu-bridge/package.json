@@ -21,11 +21,13 @@
   },
   "dependencies": {
     "better-sqlite3": "*",
+    "ws": "*",
     "zod": "^4.1.11"
   },
   "devDependencies": {
     "@feishu-opencode/shared": "workspace:*",
     "@types/better-sqlite3": "*",
+    "@types/ws": "*",
     "tsup": "^8.5.0"
   }
 }

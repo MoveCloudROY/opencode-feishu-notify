@@ -1,5 +1,6 @@
 import type { BridgeFeishuConfig } from "../../config/schema.js";
 import type { LongConnectionInboundEnvelope, LongConnectionInboundHandler, LongConnectionRuntime } from "./runtime.js";
+import { createRequire } from "node:module";
 
 type WebSocketLike = {
   onopen: (() => void) | null;
@@ -25,13 +26,27 @@ const buildLongConnectionUrl = (config: BridgeFeishuConfig): string => {
 };
 
 const resolveWebSocketFactory = (): WebSocketFactory => {
-  const webSocketCtor = (globalThis as { WebSocket?: new (url: string) => WebSocketLike }).WebSocket;
+  const nativeWebSocketCtor = (globalThis as { WebSocket?: new (url: string) => WebSocketLike }).WebSocket;
 
-  if (!webSocketCtor) {
-    throw new Error("WebSocket runtime is unavailable for Feishu long connection");
+  if (nativeWebSocketCtor) {
+    return (url) => new nativeWebSocketCtor(url);
   }
 
-  return (url) => new webSocketCtor(url);
+  try {
+    const require = createRequire(import.meta.url);
+    const wsModule = require("ws") as
+      | { WebSocket?: new (url: string) => WebSocketLike }
+      | (new (url: string) => WebSocketLike);
+    const wsWebSocketCtor = typeof wsModule === "function" ? wsModule : wsModule.WebSocket;
+
+    if (!wsWebSocketCtor) {
+      throw new Error("WebSocket runtime is unavailable for Feishu long connection. Install the 'ws' package.");
+    }
+
+    return (url) => new wsWebSocketCtor(url);
+  } catch {
+    throw new Error("WebSocket runtime is unavailable for Feishu long connection. Install the 'ws' package.");
+  }
 };
 
 const tryParsePayload = (data: unknown): Record<string, unknown> | null => {
