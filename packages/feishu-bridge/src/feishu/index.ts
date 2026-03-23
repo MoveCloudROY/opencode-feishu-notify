@@ -6,3 +6,5 @@ export type {
   FeishuTransportFailure,
   RenderedFeishuMessage
 } from "./message-api.js";
+
+export { createFeishuHttpTransport } from "./http-transport.js";
