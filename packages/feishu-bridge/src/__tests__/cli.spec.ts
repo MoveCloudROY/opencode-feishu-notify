@@ -15,6 +15,18 @@ describe("opencode-bridge cli wiring", () => {
     .map((call) => String(call[0] ?? ""))
     .join("");
 
+  const setFeishuEnv = () => {
+    process.env = {
+      BRIDGE_PLUGIN_SHARED_SECRET: "bridge-shared-secret-min-16",
+      BRIDGE_SQLITE_PATH: ":memory:",
+      BRIDGE_FEISHU_APP_ID: "app-id",
+      BRIDGE_FEISHU_APP_SECRET: "app-secret",
+      BRIDGE_FEISHU_APP_TOKEN: "app-token",
+      BRIDGE_FEISHU_ENCRYPT_KEY: "encrypt-key",
+      BRIDGE_FEISHU_VERIFICATION_TOKEN: "verify-token"
+    };
+  };
+
   it("throws zod validation error when BRIDGE_PLUGIN_SHARED_SECRET is missing", () => {
     process.env = {};
 
@@ -264,6 +276,72 @@ describe("opencode-bridge cli wiring", () => {
     stderrSpy.mockRestore();
   });
 
+  it("send-session-start upserts started session and sends rendered message", async () => {
+    setFeishuEnv();
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => null);
+    const createSqliteBridgeRepositoriesSpy = vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        upsertTestSession,
+        getTestSession
+      } as never);
+
+    const sendSingleUserMessage = vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } }));
+    const createFeishuHttpTransportSpy = vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage });
+
+    const renderFeishuMessageForSessionTestMessageSpy = vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionTestMessage")
+      .mockReturnValue({
+        previewText: "Session session-1 started. Task: task-1",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_test",
+          msgType: "text",
+          content: JSON.stringify({ text: "Session session-1 started. Task: task-1" })
+        }
+      });
+
+    const result = await runCli([
+      "send-session-start",
+      "--session-id",
+      "session-1",
+      "--open-id",
+      "ou_test",
+      "--task-id",
+      "task-1"
+    ]);
+
+    expect(result).toBe(0);
+    expect(createSqliteBridgeRepositoriesSpy).toHaveBeenCalled();
+    expect(createFeishuHttpTransportSpy).toHaveBeenCalled();
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1",
+      state: "started",
+      createdAt: expect.any(String),
+      updatedAt: expect.any(String),
+      expiresAt: expect.any(String)
+    }));
+    expect(renderFeishuMessageForSessionTestMessageSpy).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "session_start",
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1"
+    }));
+    expect(sendSingleUserMessage).toHaveBeenCalledWith(expect.objectContaining({
+      receiveId: "ou_test"
+    }));
+    expect(getTestSession).toHaveBeenCalledWith("session-1");
+
+    stderrSpy.mockRestore();
+  });
+
   it("rejects unsupported status for send-session-status", async () => {
     const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
 
@@ -285,7 +363,24 @@ describe("opencode-bridge cli wiring", () => {
   });
 
   it("accepts awaiting_authorization as a valid status", async () => {
+    setFeishuEnv();
     const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        upsertTestSession: vi.fn(),
+        getTestSession: vi.fn(() => null)
+      } as never);
+
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({
+        sendSingleUserMessage: vi.fn(async () => ({
+          ok: true as const,
+          response: { messageId: "m-awaiting-auth" }
+        }))
+      });
 
     const result = await runCli([
       "send-session-status",
@@ -298,10 +393,80 @@ describe("opencode-bridge cli wiring", () => {
     ]);
     const stderr = collectWrites(stderrSpy.mock.calls);
 
-    expect(result).not.toBe(0);
-    expect(result).not.toBeNull();
+    expect(result).toBe(0);
     expect(stderr).not.toMatch(/invalid|unsupported status/i);
     expect(stderr).not.toContain("Unknown command");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("send-session-status upserts status and sends rendered message", async () => {
+    setFeishuEnv();
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => ({
+      sessionId: "session-1",
+      openId: "ou_test",
+      taskId: "task-1",
+      state: "started",
+      createdAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString()
+    }));
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        upsertTestSession,
+        getTestSession
+      } as never);
+
+    const sendSingleUserMessage = vi.fn(async () => ({ ok: true as const, response: { messageId: "m2" } }));
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage });
+
+    const renderFeishuMessageForSessionTestMessageSpy = vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionTestMessage")
+      .mockReturnValue({
+        previewText: "Session session-1 awaiting authorization.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_test",
+          msgType: "interactive",
+          content: JSON.stringify({ card: true })
+        }
+      });
+
+    const result = await runCli([
+      "send-session-status",
+      "--session-id",
+      "session-1",
+      "--status",
+      "awaiting_authorization",
+      "--open-id",
+      "ou_test"
+    ]);
+
+    expect(result).toBe(0);
+    expect(getTestSession).toHaveBeenCalledWith("session-1");
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      openId: "ou_test",
+      state: "awaiting_authorization",
+      createdAt: expect.any(String),
+      updatedAt: expect.any(String),
+      expiresAt: expect.any(String)
+    }));
+    expect(renderFeishuMessageForSessionTestMessageSpy).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "session_status",
+      sessionId: "session-1",
+      openId: "ou_test",
+      status: "awaiting_authorization"
+    }));
+    expect(sendSingleUserMessage).toHaveBeenCalledWith(expect.objectContaining({
+      msgType: "interactive"
+    }));
 
     stderrSpy.mockRestore();
   });

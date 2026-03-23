@@ -11,6 +11,9 @@ import {
   type BridgeFeishuConfig
 } from "../config/index.js";
 import type { StorageDriver } from "../db/driver-port.js";
+import type { SqliteBridgeRepositories } from "../db/repositories.js";
+import type { TestSession, TestSessionState } from "../db/test-session-contracts.js";
+import type { FeishuMessageTransport } from "../feishu/message-api.js";
 import type { LongConnectionRuntime } from "../runtime/long-connection/runtime.js";
 
 const usageText = `Usage: opencode-bridge <command> [options]
@@ -43,6 +46,12 @@ export type BuildBridgeAppDepsOptions = {
   createStorageDriver?: (sqlitePath: string) => StorageDriver;
   createRuntime?: (config: BridgeFeishuConfig) => LongConnectionRuntime;
   outboundDispatch?: () => Promise<void>;
+};
+
+export type BuildSendCommandDepsOptions = {
+  createStorageDriver?: (sqlitePath: string) => StorageDriver;
+  createTransport?: (config: BridgeFeishuConfig) => FeishuMessageTransport;
+  createRepositories?: (storage: StorageDriver) => Pick<SqliteBridgeRepositories, "upsertTestSession" | "getTestSession">;
 };
 
 const VALID_SESSION_STATUSES = [
@@ -104,6 +113,105 @@ const createDefaultRuntime = async (config: BridgeFeishuConfig): Promise<LongCon
 
 const toFeishuConfig = (config: BridgeConfig): BridgeFeishuConfig => {
   return validateConfigForStart(config);
+};
+
+const DEFAULT_TEST_SESSION_TTL_SECONDS = 24 * 60 * 60;
+
+const toExpiryIso = (from: Date): string => {
+  return new Date(from.getTime() + DEFAULT_TEST_SESSION_TTL_SECONDS * 1000).toISOString();
+};
+
+const loadValidatedConfigForSendCommand = (): BridgeConfig | null => {
+  let config: BridgeConfig;
+
+  try {
+    config = loadBridgeConfigFromEnv();
+  } catch (error) {
+    if (error instanceof ZodError) {
+      process.stderr.write(`${error.message}\n`);
+      return null;
+    }
+
+    process.stderr.write(`Failed to load bridge config: ${String(error)}\n`);
+    return null;
+  }
+
+  try {
+    validateConfigForStart(config);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    return null;
+  }
+
+  return config;
+};
+
+const buildSessionRecord = (options: {
+  existing: TestSession | null;
+  sessionId: string;
+  openId: string;
+  taskId?: string;
+  state: TestSessionState;
+  nowIso: string;
+}): TestSession => {
+  const createdAt = options.existing?.createdAt ?? options.nowIso;
+  const expiresAt = options.existing?.expiresAt ?? toExpiryIso(new Date(options.nowIso));
+
+  return {
+    sessionId: options.sessionId,
+    openId: options.openId,
+    taskId: options.taskId ?? options.existing?.taskId,
+    correlationId: options.existing?.correlationId,
+    state: options.state,
+    createdAt,
+    updatedAt: options.nowIso,
+    expiresAt,
+    lastProviderMessageId: options.existing?.lastProviderMessageId
+  };
+};
+
+const persistSentMessageId = (options: {
+  repositories: Pick<SqliteBridgeRepositories, "upsertTestSession">;
+  session: TestSession;
+  messageId: string;
+}): void => {
+  options.repositories.upsertTestSession({
+    ...options.session,
+    updatedAt: new Date().toISOString(),
+    lastProviderMessageId: options.messageId
+  });
+};
+
+export const buildSendCommandDeps = async (
+  config: BridgeConfig,
+  options: BuildSendCommandDepsOptions = {}
+) => {
+  const [{ createNodeStorageDriver }, { prepareSqliteDatabase }, { createSqliteBridgeRepositories }, { createFeishuHttpTransport }] = await Promise.all([
+    import("../db/adapters/node-adapter.js"),
+    import("../db/sqlite.js"),
+    import("../db/repositories.js"),
+    import("../feishu/http-transport.js")
+  ]);
+
+  const storage = options.createStorageDriver
+    ? options.createStorageDriver(config.BRIDGE_SQLITE_PATH)
+    : createNodeStorageDriver(config.BRIDGE_SQLITE_PATH);
+  prepareSqliteDatabase(storage);
+
+  const repositories = options.createRepositories
+    ? options.createRepositories(storage)
+    : createSqliteBridgeRepositories(storage);
+
+  const feishuConfig = toFeishuConfig(config);
+  const transport = options.createTransport
+    ? options.createTransport(feishuConfig)
+    : createFeishuHttpTransport(feishuConfig);
+
+  return {
+    storage,
+    repositories,
+    transport
+  };
 };
 
 
@@ -240,7 +348,7 @@ const runStart = async (): Promise<null | number> => {
   return null;
 };
 
-const runSendSessionStart = (argv: string[]): number => {
+const runSendSessionStart = async (argv: string[]): Promise<number> => {
   const args = parseArgs(argv);
   const sessionId = requireArg(args, "--session-id");
   if (!sessionId) {
@@ -252,12 +360,57 @@ const runSendSessionStart = (argv: string[]): number => {
     return 1;
   }
 
-  loadConfigForNonStartCommand();
-  process.stderr.write("send-session-start is not yet implemented.\n");
-  return 1;
+  const config = loadValidatedConfigForSendCommand();
+  if (!config) {
+    return 1;
+  }
+
+  const taskId = args["task-id"];
+
+  const { renderFeishuMessageForSessionTestMessage } = await import("../services/outbound/message-renderer.js");
+  const deps = await buildSendCommandDeps(config);
+
+  try {
+    const existingSession = deps.repositories.getTestSession(sessionId);
+    const nowIso = new Date().toISOString();
+    const nextSession = buildSessionRecord({
+      existing: existingSession,
+      sessionId,
+      openId,
+      taskId,
+      state: "started",
+      nowIso
+    });
+
+    deps.repositories.upsertTestSession(nextSession);
+
+    const rendered = renderFeishuMessageForSessionTestMessage({
+      kind: "session_start",
+      sessionId,
+      openId,
+      taskId: nextSession.taskId
+    });
+
+    const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
+    if (!sendResult.ok) {
+      process.stderr.write(`Failed to send session start message: ${sendResult.failure.message}\n`);
+      return 1;
+    }
+
+    persistSentMessageId({
+      repositories: deps.repositories,
+      session: nextSession,
+      messageId: sendResult.response.messageId
+    });
+
+    process.stdout.write(`Session ${sessionId} start message sent.\n`);
+    return 0;
+  } finally {
+    deps.storage.close();
+  }
 };
 
-const runSendSessionStatus = (argv: string[]): number => {
+const runSendSessionStatus = async (argv: string[]): Promise<number> => {
   const args = parseArgs(argv);
   const sessionId = requireArg(args, "--session-id");
   if (!sessionId) {
@@ -281,9 +434,53 @@ const runSendSessionStatus = (argv: string[]): number => {
     return 1;
   }
 
-  loadConfigForNonStartCommand();
-  process.stderr.write("send-session-status is not yet implemented.\n");
-  return 1;
+  const config = loadValidatedConfigForSendCommand();
+  if (!config) {
+    return 1;
+  }
+
+  const { renderFeishuMessageForSessionTestMessage } = await import("../services/outbound/message-renderer.js");
+  const deps = await buildSendCommandDeps(config);
+
+  try {
+    const existingSession = deps.repositories.getTestSession(sessionId);
+    const nowIso = new Date().toISOString();
+    const statusState = status as (typeof VALID_SESSION_STATUSES)[number];
+    const nextSession = buildSessionRecord({
+      existing: existingSession,
+      sessionId,
+      openId,
+      state: statusState,
+      nowIso
+    });
+
+    deps.repositories.upsertTestSession(nextSession);
+
+    const rendered = renderFeishuMessageForSessionTestMessage({
+      kind: "session_status",
+      sessionId,
+      openId,
+      taskId: nextSession.taskId,
+      status: statusState
+    });
+
+    const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
+    if (!sendResult.ok) {
+      process.stderr.write(`Failed to send session status message: ${sendResult.failure.message}\n`);
+      return 1;
+    }
+
+    persistSentMessageId({
+      repositories: deps.repositories,
+      session: nextSession,
+      messageId: sendResult.response.messageId
+    });
+
+    process.stdout.write(`Session ${sessionId} status message sent.\n`);
+    return 0;
+  } finally {
+    deps.storage.close();
+  }
 };
 
 const runSimulateSessionReply = (argv: string[]): number => {
