@@ -234,6 +234,7 @@ describe("opencode-bridge cli wiring", () => {
     expect(result).toBe(0);
     expect(stdout).toContain("send-session-start");
     expect(stdout).toContain("send-session-status");
+    expect(stdout).toContain("send-session-card");
     expect(stdout).toContain("simulate-session-reply");
     expect(stdout).toContain("simulate-session-authorization");
 
@@ -623,6 +624,185 @@ describe("opencode-bridge cli wiring", () => {
     }));
     expect(sendSingleUserMessage).toHaveBeenCalledWith(expect.objectContaining({
       msgType: "interactive"
+    }));
+
+    stderrSpy.mockRestore();
+  });
+
+  it("requires --kind for send-session-card", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli(["send-session-card"]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("--kind");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("requires --session-id for send-session-card", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli(["send-session-card", "--kind", "authorization"]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("--session-id");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("requires --required-operation for send-session-card", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli([
+      "send-session-card",
+      "--kind",
+      "authorization",
+      "--session-id",
+      "s1"
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("--required-operation");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("rejects unsupported kind for send-session-card", async () => {
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli([
+      "send-session-card",
+      "--kind",
+      "unknown",
+      "--session-id",
+      "s1",
+      "--required-operation",
+      "Run npm install",
+      "--open-id",
+      "ou_test"
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("Unsupported card kind: unknown");
+    expect(stderr).toContain("authorization");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("send-session-card upserts awaiting_authorization session and sends card", async () => {
+    setFeishuEnv();
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => null);
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession, getTestSession } as never);
+
+    const sendSingleUserMessage = vi.fn(async () => ({ ok: true as const, response: { messageId: "m-card-1" } }));
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage });
+
+    const renderFeishuMessageForSessionCardSpy = vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionCard")
+      .mockReturnValue({
+        previewText: "Session s1 authorization required.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_test",
+          msgType: "interactive",
+          content: JSON.stringify({ card: true })
+        }
+      });
+
+    const result = await runCli([
+      "send-session-card",
+      "--kind",
+      "authorization",
+      "--session-id",
+      "s1",
+      "--required-operation",
+      "Run npm install",
+      "--open-id",
+      "ou_test",
+      "--task-id",
+      "task-1"
+    ]);
+
+    expect(result).toBe(0);
+    expect(upsertTestSession).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      sessionId: "s1",
+      openId: "ou_test",
+      taskId: "task-1",
+      state: "awaiting_authorization"
+    }));
+    expect(renderFeishuMessageForSessionCardSpy).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "authorization",
+      sessionId: "s1",
+      openId: "ou_test",
+      taskId: "task-1",
+      requiredOperation: "Run npm install"
+    }));
+    expect(sendSingleUserMessage).toHaveBeenCalledWith(expect.objectContaining({
+      receiveId: "ou_test"
+    }));
+    expect(upsertTestSession).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      sessionId: "s1",
+      lastProviderMessageId: "m-card-1"
+    }));
+
+    stderrSpy.mockRestore();
+  });
+
+  it("uses BRIDGE_FEISHU_OPEN_ID env when --open-id flag is omitted for send-session-card", async () => {
+    setFeishuEnvWithOpenId("ou_from_env");
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => null);
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession, getTestSession } as never);
+
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({
+        sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m-card-env" } }))
+      });
+
+    vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionCard")
+      .mockReturnValue({
+        previewText: "Session s1 authorization required.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_from_env",
+          msgType: "interactive",
+          content: JSON.stringify({ card: true })
+        }
+      });
+
+    const result = await runCli([
+      "send-session-card",
+      "--kind",
+      "authorization",
+      "--session-id",
+      "s1",
+      "--required-operation",
+      "Run npm install"
+    ]);
+
+    expect(result).toBe(0);
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "s1",
+      openId: "ou_from_env",
+      state: "awaiting_authorization"
     }));
 
     stderrSpy.mockRestore();

@@ -24,6 +24,7 @@ Commands:
   start                           Start the bridge server
   send-session-start              Send a session start notification to Feishu
   send-session-status             Send a session status update to Feishu
+  send-session-card               Send a session-scoped authorization card to Feishu
   simulate-session-reply          Simulate an inbound reply for a test session (offline)
   simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
@@ -38,6 +39,7 @@ Config (environment variables):
   BRIDGE_LEDGER_TTL_SECONDS             Optional. Default: 604800
   BRIDGE_FEISHU_APP_ID                  Required for start. Feishu app ID.
   BRIDGE_FEISHU_APP_SECRET              Required for start. Feishu app secret.
+  BRIDGE_FEISHU_OPEN_ID                 Optional. Default open-id for send commands.
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress`;
 
@@ -70,6 +72,8 @@ const VALID_SESSION_STATUSES = [
 ] as const;
 
 const VALID_AUTHORIZATION_DECISIONS = ["approve", "reject"] as const;
+
+const VALID_SESSION_CARD_KINDS = ["authorization"] as const;
 
 const parseArgs = (argv: string[]): Record<string, string> => {
   const parsed: Record<string, string> = {};
@@ -538,6 +542,84 @@ const runSendSessionStatus = async (argv: string[]): Promise<number> => {
   }
 };
 
+const runSendSessionCard = async (argv: string[]): Promise<number> => {
+  const args = parseArgs(argv);
+  const kind = requireArg(args, "--kind");
+  if (!kind) {
+    return 1;
+  }
+
+  const sessionId = requireArg(args, "--session-id");
+  if (!sessionId) {
+    return 1;
+  }
+
+  const requiredOperation = requireArg(args, "--required-operation");
+  if (!requiredOperation) {
+    return 1;
+  }
+
+  if (!VALID_SESSION_CARD_KINDS.includes(kind as (typeof VALID_SESSION_CARD_KINDS)[number])) {
+    process.stderr.write(`Unsupported card kind: ${kind}. Must be one of: ${VALID_SESSION_CARD_KINDS.join(", ")}\n`);
+    return 1;
+  }
+
+  const config = loadValidatedConfigForSendCommand();
+  if (!config) {
+    return 1;
+  }
+
+  const openId = resolveTargetOpenId(args, config);
+  if (!openId) {
+    return 1;
+  }
+
+  const taskId = args["task-id"];
+
+  const { renderFeishuMessageForSessionCard } = await import("../services/outbound/message-renderer.js");
+  const deps = await buildSendCommandDeps(config);
+
+  try {
+    const existingSession = deps.repositories.getTestSession(sessionId);
+    const nowIso = new Date().toISOString();
+    const nextSession = buildSessionRecord({
+      existing: existingSession,
+      sessionId,
+      openId,
+      taskId,
+      state: "awaiting_authorization",
+      nowIso
+    });
+
+    deps.repositories.upsertTestSession(nextSession);
+
+    const rendered = renderFeishuMessageForSessionCard({
+      kind: "authorization",
+      sessionId,
+      openId,
+      taskId: nextSession.taskId,
+      requiredOperation
+    });
+
+    const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
+    if (!sendResult.ok) {
+      process.stderr.write(`Failed to send session card message: ${sendResult.failure.message}\n`);
+      return 1;
+    }
+
+    persistSentMessageId({
+      repositories: deps.repositories,
+      session: nextSession,
+      messageId: sendResult.response.messageId
+    });
+
+    process.stdout.write(`Session ${sessionId} session card sent.\n`);
+    return 0;
+  } finally {
+    deps.storage.close();
+  }
+};
+
 const runSimulateSessionReply = async (argv: string[]): Promise<number> => {
   const args = parseArgs(argv);
   const sessionId = requireArg(args, "--session-id");
@@ -656,6 +738,10 @@ export const runCli = async (argv: string[]): Promise<null | number> => {
 
   if (subcommand === "send-session-status") {
     return runSendSessionStatus(subcommandArgs);
+  }
+
+  if (subcommand === "send-session-card") {
+    return runSendSessionCard(subcommandArgs);
   }
 
   if (subcommand === "simulate-session-reply") {
