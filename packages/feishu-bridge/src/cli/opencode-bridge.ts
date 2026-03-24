@@ -106,6 +106,17 @@ const requireArg = (args: Record<string, string>, flag: string): null | string =
   return value;
 };
 
+const resolveTargetOpenId = (args: Record<string, string>, config: BridgeConfig): string | null => {
+  const flagValue = args["open-id"];
+  if (flagValue) return flagValue;
+
+  const envValue = config.BRIDGE_FEISHU_OPEN_ID;
+  if (envValue) return envValue;
+
+  process.stderr.write("Missing required open-id: provide --open-id flag or set BRIDGE_FEISHU_OPEN_ID env var\n");
+  return null;
+};
+
 const loadConfigForNonStartCommand = (): void => {
   try {
     loadBridgeConfigFromEnv();
@@ -399,13 +410,13 @@ const runSendSessionStart = async (argv: string[]): Promise<number> => {
     return 1;
   }
 
-  const openId = requireArg(args, "--open-id");
-  if (!openId) {
+  const config = loadValidatedConfigForSendCommand();
+  if (!config) {
     return 1;
   }
 
-  const config = loadValidatedConfigForSendCommand();
-  if (!config) {
+  const openId = resolveTargetOpenId(args, config);
+  if (!openId) {
     return 1;
   }
 
@@ -466,11 +477,6 @@ const runSendSessionStatus = async (argv: string[]): Promise<number> => {
     return 1;
   }
 
-  const openId = requireArg(args, "--open-id");
-  if (!openId) {
-    return 1;
-  }
-
   if (!VALID_SESSION_STATUSES.includes(status as (typeof VALID_SESSION_STATUSES)[number])) {
     process.stderr.write(
       `Invalid status: ${status}. Must be one of: ${VALID_SESSION_STATUSES.join(", ")}\n`
@@ -480,6 +486,11 @@ const runSendSessionStatus = async (argv: string[]): Promise<number> => {
 
   const config = loadValidatedConfigForSendCommand();
   if (!config) {
+    return 1;
+  }
+
+  const openId = resolveTargetOpenId(args, config);
+  if (!openId) {
     return 1;
   }
 

@@ -25,6 +25,11 @@ describe("opencode-bridge cli wiring", () => {
     };
   };
 
+  const setFeishuEnvWithOpenId = (openId: string) => {
+    setFeishuEnv();
+    process.env["BRIDGE_FEISHU_OPEN_ID"] = openId;
+  };
+
   it("throws zod validation error when BRIDGE_PLUGIN_SHARED_SECRET is missing", () => {
     process.env = {};
 
@@ -248,6 +253,7 @@ describe("opencode-bridge cli wiring", () => {
   });
 
   it("requires --open-id for send-session-start", async () => {
+    setFeishuEnv(); // Sets up env WITHOUT BRIDGE_FEISHU_OPEN_ID
     const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
 
     const result = await runCli(["send-session-start", "--session-id", "s1"]);
@@ -255,6 +261,174 @@ describe("opencode-bridge cli wiring", () => {
 
     expect(result).toBe(1);
     expect(stderr).toContain("--open-id");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("uses BRIDGE_FEISHU_OPEN_ID env when --open-id flag is omitted for send-session-start", async () => {
+    setFeishuEnvWithOpenId("ou_from_env");
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => null);
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        upsertTestSession,
+        getTestSession
+      } as never);
+
+    const sendSingleUserMessage = vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } }));
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage });
+
+    vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionTestMessage")
+      .mockReturnValue({
+        previewText: "Session session-1 started.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_from_env",
+          msgType: "text",
+          content: JSON.stringify({ text: "Session session-1 started." })
+        }
+      });
+
+    const result = await runCli([
+      "send-session-start",
+      "--session-id",
+      "session-1"
+    ]);
+
+    expect(result).toBe(0);
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      openId: "ou_from_env",
+      state: "started"
+    }));
+
+    stderrSpy.mockRestore();
+  });
+
+  it("--open-id flag overrides BRIDGE_FEISHU_OPEN_ID env for send-session-start", async () => {
+    setFeishuEnvWithOpenId("ou_from_env");
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => null);
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        upsertTestSession,
+        getTestSession
+      } as never);
+
+    const sendSingleUserMessage = vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } }));
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage });
+
+    vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionTestMessage")
+      .mockReturnValue({
+        previewText: "Session session-1 started.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_from_flag",
+          msgType: "text",
+          content: JSON.stringify({ text: "Session session-1 started." })
+        }
+      });
+
+    const result = await runCli([
+      "send-session-start",
+      "--session-id",
+      "session-1",
+      "--open-id",
+      "ou_from_flag"
+    ]);
+
+    expect(result).toBe(0);
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      openId: "ou_from_flag",
+      state: "started"
+    }));
+
+    stderrSpy.mockRestore();
+  });
+
+  it("send-session-start fails mentioning both --open-id and BRIDGE_FEISHU_OPEN_ID when both missing", async () => {
+    setFeishuEnv(); // Sets env WITHOUT BRIDGE_FEISHU_OPEN_ID
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runCli([
+      "send-session-start",
+      "--session-id",
+      "session-1"
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(1);
+    expect(stderr).toContain("--open-id");
+    expect(stderr).toContain("BRIDGE_FEISHU_OPEN_ID");
+
+    stderrSpy.mockRestore();
+  });
+
+  it("uses BRIDGE_FEISHU_OPEN_ID env when --open-id flag is omitted for send-session-status", async () => {
+    setFeishuEnvWithOpenId("ou_from_env");
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => ({
+      sessionId: "session-1",
+      openId: "ou_from_env",
+      taskId: "task-1",
+      state: "started",
+      createdAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString()
+    }));
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({
+        upsertTestSession,
+        getTestSession
+      } as never);
+
+    const sendSingleUserMessage = vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } }));
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage });
+
+    vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionTestMessage")
+      .mockReturnValue({
+        previewText: "Session session-1 completed.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_from_env",
+          msgType: "text",
+          content: JSON.stringify({ text: "Session session-1 completed." })
+        }
+      });
+
+    const result = await runCli([
+      "send-session-status",
+      "--session-id",
+      "session-1",
+      "--status",
+      "completed"
+    ]);
+
+    expect(result).toBe(0);
+    expect(upsertTestSession).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1",
+      openId: "ou_from_env",
+      state: "completed"
+    }));
 
     stderrSpy.mockRestore();
   });
