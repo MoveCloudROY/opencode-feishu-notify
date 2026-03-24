@@ -255,7 +255,7 @@ const renderSessionCardAuthorizationCardContent = (message: SessionCardMessage):
           actions: [
             {
               tag: "button",
-              label: { tag: "plain_text", content: "本次接受" },
+              text: { tag: "plain_text", content: "本次接受" },
               type: "primary_text",
               behavior_list: [
                 {
@@ -266,7 +266,7 @@ const renderSessionCardAuthorizationCardContent = (message: SessionCardMessage):
             },
             {
               tag: "button",
-              label: { tag: "plain_text", content: "永久接受" },
+              text: { tag: "plain_text", content: "永久接受" },
               type: "primary",
               behavior_list: [
                 {
@@ -277,7 +277,7 @@ const renderSessionCardAuthorizationCardContent = (message: SessionCardMessage):
             },
             {
               tag: "button",
-              label: { tag: "plain_text", content: "拒绝" },
+              text: { tag: "plain_text", content: "拒绝" },
               type: "danger",
               behavior_list: [
                 {
