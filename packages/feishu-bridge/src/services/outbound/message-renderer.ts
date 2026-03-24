@@ -27,6 +27,14 @@ export type SessionTestMessage =
       status: SessionTestStatus;
     };
 
+export type SessionCardMessage = {
+  kind: "authorization";
+  sessionId: string;
+  openId: string;
+  taskId?: string;
+  requiredOperation: string;
+};
+
 export type SessionRenderedFeishuMessage = {
   previewText: string;
   request: FeishuSingleUserMessageRequest;
@@ -200,6 +208,90 @@ const renderSessionAwaitingAuthorizationCardContent = (message: Extract<SessionT
   });
 };
 
+const renderSessionCardAuthorizationCardContent = (message: SessionCardMessage): string => {
+  const callbackBase = {
+    sessionId: message.sessionId,
+    openId: message.openId,
+    ...(message.taskId && { taskId: message.taskId })
+  };
+
+  return JSON.stringify({
+    schema: "2.0",
+    config: { update_multi: true },
+    header: {
+      template: "blue",
+      icon: { tag: "standard_icon", token: "lock-colorful" },
+      title: { tag: "plain_text", content: `Session:${message.sessionId}` }
+    },
+    body: {
+      direction: "vertical",
+      padding: "12px 12px 12px 12px",
+      elements: [
+        {
+          tag: "column_set",
+          flex_mode: "none",
+          horizontal_spacing: "8px",
+          horizontal_align: "left",
+          columns: [
+            {
+              tag: "column",
+              elements: [
+                {
+                  tag: "markdown",
+                  content: message.requiredOperation,
+                  text_align: "left",
+                  text_size: "normal"
+                }
+              ],
+              width: "weighted",
+              weight: 1
+            }
+          ]
+        },
+        {
+          tag: "action",
+          layout: "bisected",
+          actions: [
+            {
+              tag: "button",
+              label: { tag: "plain_text", content: "本次接受" },
+              type: "primary_text",
+              behavior_list: [
+                {
+                  type: "callback",
+                  value: { action: "accept_once", ...callbackBase }
+                }
+              ]
+            },
+            {
+              tag: "button",
+              label: { tag: "plain_text", content: "永久接受" },
+              type: "primary",
+              behavior_list: [
+                {
+                  type: "callback",
+                  value: { action: "accept_always", ...callbackBase }
+                }
+              ]
+            },
+            {
+              tag: "button",
+              label: { tag: "plain_text", content: "拒绝" },
+              type: "danger",
+              behavior_list: [
+                {
+                  type: "callback",
+                  value: { action: "reject", ...callbackBase }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  });
+};
+
 const isSupportedEvent = (
   event: V1DomainEvent
 ): event is V1DomainEvent & {
@@ -312,4 +404,23 @@ export const renderFeishuMessageForSessionTestMessage = (
       content: stringifyTextContent(previewText)
     }
   };
+};
+
+export const renderFeishuMessageForSessionCard = (
+  message: SessionCardMessage
+): SessionRenderedFeishuMessage => {
+  if (message.kind === "authorization") {
+    const previewText = `Session ${message.sessionId} authorization required.`;
+    return {
+      previewText,
+      request: {
+        receiveIdType: "open_id",
+        receiveId: message.openId,
+        msgType: "interactive",
+        content: renderSessionCardAuthorizationCardContent(message)
+      }
+    };
+  }
+
+  throw new Error(`Unsupported session card kind: ${(message as any).kind}`);
 };

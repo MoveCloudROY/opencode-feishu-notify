@@ -5,6 +5,7 @@ import { EXPECTED_V1_DOMAIN_EVENT_FIXTURES } from "../../../shared/src/v1/fixtur
 import {
   renderFeishuMessageForEvent,
   renderFeishuMessageForSessionTestMessage,
+  renderFeishuMessageForSessionCard,
   type SessionTestMessage
 } from "../services/outbound/message-renderer.js";
 
@@ -143,5 +144,107 @@ describe("renderFeishuMessageForSessionTestMessage", () => {
     expect(rendered.request.msgType).toBe("interactive");
     expect(rendered.previewText).toContain("awaiting authorization");
     expect(labels).toEqual(expect.arrayContaining(["Approve", "Reject"]));
+  });
+});
+
+describe("renderFeishuMessageForSessionCard", () => {
+  it("renders authorization card with correct msgType", () => {
+    const message = {
+      kind: "authorization" as const,
+      sessionId: "s1",
+      openId: "ou_test",
+      requiredOperation: "Run npm install"
+    };
+    const rendered = renderFeishuMessageForSessionCard(message);
+    expect(rendered.request.msgType).toBe("interactive");
+    expect(rendered.request.receiveId).toBe("ou_test");
+    expect(rendered.request.receiveIdType).toBe("open_id");
+  });
+
+  it("authorization card header title contains session id", () => {
+    const message = {
+      kind: "authorization" as const,
+      sessionId: "s1",
+      openId: "ou_test",
+      requiredOperation: "Run npm install"
+    };
+    const rendered = renderFeishuMessageForSessionCard(message);
+    const card = JSON.parse(rendered.request.content);
+    expect(card.header.title.content).toBe("Session:s1");
+  });
+
+  it("authorization card body contains required operation text", () => {
+    const message = {
+      kind: "authorization" as const,
+      sessionId: "s1",
+      openId: "ou_test",
+      requiredOperation: "Run npm install"
+    };
+    const rendered = renderFeishuMessageForSessionCard(message);
+    const card = JSON.parse(rendered.request.content);
+    const markdown = card.body.elements[0]?.columns?.[0]?.elements?.[0]?.content;
+    expect(markdown).toBe("Run npm install");
+  });
+
+  it("authorization card has three buttons: accept_once, accept_always, reject", () => {
+    const message = {
+      kind: "authorization" as const,
+      sessionId: "s1",
+      openId: "ou_test",
+      requiredOperation: "Run npm install"
+    };
+    const rendered = renderFeishuMessageForSessionCard(message);
+    const card = JSON.parse(rendered.request.content);
+    const buttons = card.body.elements[1]?.actions ?? [];
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]?.behavior_list?.[0]?.value?.action).toBe("accept_once");
+    expect(buttons[1]?.behavior_list?.[0]?.value?.action).toBe("accept_always");
+    expect(buttons[2]?.behavior_list?.[0]?.value?.action).toBe("reject");
+  });
+
+  it("authorization card callback values include sessionId and openId", () => {
+    const message = {
+      kind: "authorization" as const,
+      sessionId: "s1",
+      openId: "ou_test",
+      requiredOperation: "Run npm install"
+    };
+    const rendered = renderFeishuMessageForSessionCard(message);
+    const card = JSON.parse(rendered.request.content);
+    const buttons = card.body.elements[1]?.actions ?? [];
+    buttons.forEach((button: any) => {
+      const value = button.behavior_list?.[0]?.value;
+      expect(value.sessionId).toBe("s1");
+      expect(value.openId).toBe("ou_test");
+    });
+  });
+
+  it("authorization card callback includes taskId when provided", () => {
+    const message = {
+      kind: "authorization" as const,
+      sessionId: "s1",
+      openId: "ou_test",
+      taskId: "t1",
+      requiredOperation: "Run npm install"
+    };
+    const rendered = renderFeishuMessageForSessionCard(message);
+    const card = JSON.parse(rendered.request.content);
+    const buttons = card.body.elements[1]?.actions ?? [];
+    buttons.forEach((button: any) => {
+      const value = button.behavior_list?.[0]?.value;
+      expect(value.taskId).toBe("t1");
+    });
+  });
+
+  it("throws for unsupported card kind", () => {
+    const message = {
+      kind: "unknown",
+      sessionId: "s1",
+      openId: "ou_test",
+      requiredOperation: "Run npm install"
+    } as any;
+    expect(() => renderFeishuMessageForSessionCard(message)).toThrow(
+      /Unsupported session card kind/
+    );
   });
 });
