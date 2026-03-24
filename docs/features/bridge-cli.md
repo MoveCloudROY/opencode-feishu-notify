@@ -71,6 +71,28 @@ opencode-bridge send-session-status \
   --status completed
 ```
 
+### `opencode-bridge send-session-card`
+
+向飞书发送会话作用域的授权卡片。需要飞书凭据环境变量（与 `start` 相同）。
+
+**必填参数：**
+- `--kind <kind>` — 卡片类型，目前仅支持 `authorization`
+- `--session-id <id>` — 测试会话 ID
+- `--required-operation <text>` — 需要用户执行的操作描述文本
+
+**可选参数：**
+- `--open-id <id>` — 飞书用户 open_id（覆盖 `BRIDGE_FEISHU_OPEN_ID` 环境变量）
+- `--task-id <id>` — 关联的任务 ID
+
+```bash
+opencode-bridge send-session-card \
+  --kind authorization \
+  --session-id sess-001 \
+  --required-operation "approve production deployment" \
+  --open-id ou_xxx \
+  --task-id task-123
+```
+
 ### `opencode-bridge simulate-session-reply`
 
 离线模拟入站飞书回复，直接写入 SQLite，无需真实飞书连接。
@@ -124,6 +146,7 @@ Config (environment variables):
   BRIDGE_LEDGER_TTL_SECONDS             Optional. Default: 604800
   BRIDGE_FEISHU_APP_ID                  Required for start. Feishu app ID.
   BRIDGE_FEISHU_APP_SECRET              Required for start. Feishu app secret.
+  BRIDGE_FEISHU_OPEN_ID                 Optional. Default open-id for send commands.
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress
 ```
@@ -143,6 +166,10 @@ Bridge **没有** `stop` 子命令。停止方式：
 
 ## 环境变量
 
+在源码仓库中运行时，可以通过 `bun run opencode-bridge -- ...` 自动加载根目录下的 `.env` 文件。这是因为 `scripts/opencode-bridge-cli.mjs` 包装器会自动注入 `--env-file` 参数。直接运行构建后的二进制文件或通过 `node` 运行则不会自动加载 `.env`。
+
+## 环境变量
+
 | 变量名 | 是否必填 | 默认值 | 约束 |
 |---|---|---|---|
 | `BRIDGE_PLUGIN_SHARED_SECRET` | **必填** | — | 最少 16 字符 |
@@ -152,6 +179,7 @@ Bridge **没有** `stop` 子命令。停止方式：
 | `BRIDGE_LEDGER_TTL_SECONDS` | 可选 | `604800` | 正整数（秒） |
 | `BRIDGE_FEISHU_APP_ID` | `start` / send 命令必填 | — | 飞书应用 App ID |
 | `BRIDGE_FEISHU_APP_SECRET` | `start` / send 命令必填 | — | 飞书应用 App Secret |
+| `BRIDGE_FEISHU_OPEN_ID` | 可选 | — | 默认 open-id，send 类命令可省略 `--open-id` |
 
 配置通过 Zod schema（`packages/feishu-bridge/src/config/schema.ts`）在启动时验证。验证失败时，CLI 输出错误信息并以退出码 `1` 退出。
 
