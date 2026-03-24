@@ -6,7 +6,8 @@ import {
   renderFeishuMessageForEvent,
   renderFeishuMessageForSessionTestMessage,
   renderFeishuMessageForSessionCard,
-  type SessionTestMessage
+  type SessionTestMessage,
+  type SessionCardMessage
 } from "../services/outbound/message-renderer.js";
 
 const getFixtureEvent = (type: (typeof EXPECTED_V1_DOMAIN_EVENT_FIXTURES)[number]["type"]) => {
@@ -212,10 +213,10 @@ describe("renderFeishuMessageForSessionCard", () => {
     const rendered = renderFeishuMessageForSessionCard(message);
     const card = JSON.parse(rendered.request.content);
     const buttons = card.body.elements[1]?.actions ?? [];
-    buttons.forEach((button: any) => {
+    buttons.forEach((button: { behavior_list?: Array<{ value?: Record<string, unknown> }> }) => {
       const value = button.behavior_list?.[0]?.value;
-      expect(value.sessionId).toBe("s1");
-      expect(value.openId).toBe("ou_test");
+      expect(value?.sessionId).toBe("s1");
+      expect(value?.openId).toBe("ou_test");
     });
   });
 
@@ -230,9 +231,9 @@ describe("renderFeishuMessageForSessionCard", () => {
     const rendered = renderFeishuMessageForSessionCard(message);
     const card = JSON.parse(rendered.request.content);
     const buttons = card.body.elements[1]?.actions ?? [];
-    buttons.forEach((button: any) => {
+    buttons.forEach((button: { behavior_list?: Array<{ value?: Record<string, unknown> }> }) => {
       const value = button.behavior_list?.[0]?.value;
-      expect(value.taskId).toBe("t1");
+      expect(value?.taskId).toBe("t1");
     });
   });
 
@@ -242,8 +243,8 @@ describe("renderFeishuMessageForSessionCard", () => {
       sessionId: "s1",
       openId: "ou_test",
       requiredOperation: "Run npm install"
-    } as any;
-    expect(() => renderFeishuMessageForSessionCard(message)).toThrow(
+    } as unknown;
+    expect(() => renderFeishuMessageForSessionCard(message as SessionCardMessage)).toThrow(
       /Unsupported session card kind/
     );
   });

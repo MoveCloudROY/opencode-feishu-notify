@@ -212,7 +212,8 @@ const renderSessionCardAuthorizationCardContent = (message: SessionCardMessage):
   const callbackBase = {
     sessionId: message.sessionId,
     openId: message.openId,
-    ...(message.taskId && { taskId: message.taskId })
+    ...(message.taskId && { taskId: message.taskId }),
+    ...(message.requiredOperation && { requiredOperation: message.requiredOperation })
   };
 
   return JSON.stringify({
@@ -422,5 +423,6 @@ export const renderFeishuMessageForSessionCard = (
     };
   }
 
-  throw new Error(`Unsupported session card kind: ${(message as any).kind}`);
+  const _exhaustive: never = message.kind;
+  throw new Error(`Unsupported session card kind: ${_exhaustive}`);
 };

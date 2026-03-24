@@ -125,6 +125,7 @@ const loadConfigForNonStartCommand = (): void => {
   try {
     loadBridgeConfigFromEnv();
   } catch {
+    // Intentionally ignore: env vars may not be set for non-start commands
   }
 };
 

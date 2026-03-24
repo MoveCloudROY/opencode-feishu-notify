@@ -235,6 +235,7 @@ describe("opencode-bridge cli wiring", () => {
     expect(stdout).toContain("send-session-start");
     expect(stdout).toContain("send-session-status");
     expect(stdout).toContain("send-session-card");
+    expect(stdout).toContain("BRIDGE_FEISHU_OPEN_ID");
     expect(stdout).toContain("simulate-session-reply");
     expect(stdout).toContain("simulate-session-authorization");
 
