@@ -250,28 +250,22 @@ const renderSessionCardAuthorizationCardContent = (message: SessionCardMessage):
           ]
         },
         {
-          tag: "action",
-          layout: "bisected",
-          actions: [
-            {
-              tag: "button",
-              text: { tag: "plain_text", content: "本次接受" },
-              type: "primary_text",
-              value: { action: "accept_once", ...callbackBase }
-            },
-            {
-              tag: "button",
-              text: { tag: "plain_text", content: "永久接受" },
-              type: "primary",
-              value: { action: "accept_always", ...callbackBase }
-            },
-            {
-              tag: "button",
-              text: { tag: "plain_text", content: "拒绝" },
-              type: "danger",
-              value: { action: "reject", ...callbackBase }
-            }
-          ]
+          tag: "button",
+          text: { tag: "plain_text", content: "本次接受" },
+          type: "primary_text",
+          value: { action: "accept_once", ...callbackBase }
+        },
+        {
+          tag: "button",
+          text: { tag: "plain_text", content: "永久接受" },
+          type: "primary",
+          value: { action: "accept_always", ...callbackBase }
+        },
+        {
+          tag: "button",
+          text: { tag: "plain_text", content: "拒绝" },
+          type: "danger",
+          value: { action: "reject", ...callbackBase }
         }
       ]
     }

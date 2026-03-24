@@ -196,7 +196,7 @@ describe("renderFeishuMessageForSessionCard", () => {
     };
     const rendered = renderFeishuMessageForSessionCard(message);
     const card = JSON.parse(rendered.request.content);
-    const buttons = card.body.elements[1]?.actions ?? [];
+    const buttons = [card.body.elements[1], card.body.elements[2], card.body.elements[3]];
     expect(buttons).toHaveLength(3);
     expect(buttons[0]?.value?.action).toBe("accept_once");
     expect(buttons[1]?.value?.action).toBe("accept_always");
@@ -212,7 +212,7 @@ describe("renderFeishuMessageForSessionCard", () => {
     };
     const rendered = renderFeishuMessageForSessionCard(message);
     const card = JSON.parse(rendered.request.content);
-    const buttons = card.body.elements[1]?.actions ?? [];
+    const buttons = [card.body.elements[1], card.body.elements[2], card.body.elements[3]];
     buttons.forEach((button: { value?: Record<string, unknown> }) => {
       const value = button.value;
       expect(value?.sessionId).toBe("s1");
@@ -230,7 +230,7 @@ describe("renderFeishuMessageForSessionCard", () => {
     };
     const rendered = renderFeishuMessageForSessionCard(message);
     const card = JSON.parse(rendered.request.content);
-    const buttons = card.body.elements[1]?.actions ?? [];
+    const buttons = [card.body.elements[1], card.body.elements[2], card.body.elements[3]];
     buttons.forEach((button: { value?: Record<string, unknown> }) => {
       const value = button.value;
       expect(value?.taskId).toBe("t1");
