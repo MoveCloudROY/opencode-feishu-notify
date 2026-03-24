@@ -26,6 +26,7 @@ bun install
 
 - 开启机器人能力，授权消息接收与卡片动作相关事件（`im.message.receive_v1`、`card.action.trigger`）
 - 安全管理应用凭据与签名密钥（`BRIDGE_PLUGIN_SHARED_SECRET` 将用于插件与 Bridge 之间的 HMAC 鉴权）
+- **配置卡片回调订阅方式为「长连接」**：进入开发者后台 → 目标应用 → 开发配置 → 事件与回调 → 回调配置页签，选择「使用长连接接收回调」，并在「已订阅的回调」中添加 `card.action.trigger`（卡片回传交互）。未配置此项，点击卡片按钮将显示错误码 200340。
 - 提前规划长连接重连与幂等去重策略
 
 > 详细配置步骤参见：[docs/getting-started.md](docs/getting-started.md)

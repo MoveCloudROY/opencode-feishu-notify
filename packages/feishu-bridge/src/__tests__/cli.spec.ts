@@ -810,7 +810,7 @@ describe("opencode-bridge cli wiring", () => {
     stderrSpy.mockRestore();
   });
 
-  it("send-session-card --wait exits 0 and prints result when authorization arrives within timeout", async () => {
+  it("send-session-card --wait maps accept_once to approve and exits 0", async () => {
     setFeishuEnv();
     const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -867,7 +867,7 @@ describe("opencode-bridge cli wiring", () => {
           open_id: "ou_test",
           action: {
             tag: "button",
-            value: { action: "approve", sessionId: "s1", openId: "ou_test" }
+            value: { action: "accept_once", sessionId: "s1", openId: "ou_test" }
           },
           open_message_id: "om_card_1"
         }
@@ -890,6 +890,178 @@ describe("opencode-bridge cli wiring", () => {
 
     expect(result).toBe(0);
     expect(stdout).toContain("Authorization result for session s1: approve");
+    expect(stderr).toBe("");
+
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
+  it("send-session-card --wait maps accept_always to approve and exits 0", async () => {
+    setFeishuEnv();
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => null);
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession, getTestSession } as never);
+
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({
+        sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m-card-1" } }))
+      });
+
+    vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionCard")
+      .mockReturnValue({
+        previewText: "Session s1 authorization required.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_test",
+          msgType: "interactive",
+          content: JSON.stringify({ card: true })
+        }
+      });
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    vi
+      .spyOn(await import("../runtime/long-connection/feishu-runtime.js"), "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtime);
+
+    const cliPromise = runCli([
+      "send-session-card",
+      "--kind",
+      "authorization",
+      "--session-id",
+      "s1",
+      "--required-operation",
+      "Run npm install",
+      "--open-id",
+      "ou_test",
+      "--wait"
+    ]);
+
+    const envelope = {
+      ingressId: "ingress-wait-accept-always",
+      receivedAt: new Date().toISOString(),
+      signature: "sig-wait",
+      payload: {
+        header: { event_type: "card.action.trigger" },
+        event: {
+          open_id: "ou_test",
+          action: {
+            tag: "button",
+            value: { action: "accept_always", sessionId: "s1", openId: "ou_test" }
+          },
+          open_message_id: "om_card_1"
+        }
+      },
+      ack: () => {}
+    };
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try {
+        await runtime.emit(envelope);
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+    }
+
+    const result = await cliPromise;
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(0);
+    expect(stdout).toContain("Authorization result for session s1: approve");
+    expect(stderr).toBe("");
+
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
+  it("send-session-card --wait keeps reject behavior and exits 0", async () => {
+    setFeishuEnv();
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const upsertTestSession = vi.fn();
+    const getTestSession = vi.fn(() => null);
+    vi
+      .spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession, getTestSession } as never);
+
+    vi
+      .spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({
+        sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m-card-1" } }))
+      });
+
+    vi
+      .spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSessionCard")
+      .mockReturnValue({
+        previewText: "Session s1 authorization required.",
+        request: {
+          receiveIdType: "open_id",
+          receiveId: "ou_test",
+          msgType: "interactive",
+          content: JSON.stringify({ card: true })
+        }
+      });
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    vi
+      .spyOn(await import("../runtime/long-connection/feishu-runtime.js"), "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtime);
+
+    const cliPromise = runCli([
+      "send-session-card",
+      "--kind",
+      "authorization",
+      "--session-id",
+      "s1",
+      "--required-operation",
+      "Run npm install",
+      "--open-id",
+      "ou_test",
+      "--wait"
+    ]);
+
+    const envelope = {
+      ingressId: "ingress-wait-reject",
+      receivedAt: new Date().toISOString(),
+      signature: "sig-wait",
+      payload: {
+        header: { event_type: "card.action.trigger" },
+        event: {
+          open_id: "ou_test",
+          action: {
+            tag: "button",
+            value: { action: "reject", sessionId: "s1", openId: "ou_test" }
+          },
+          open_message_id: "om_card_1"
+        }
+      },
+      ack: () => {}
+    };
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try {
+        await runtime.emit(envelope);
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+    }
+
+    const result = await cliPromise;
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+
+    expect(result).toBe(0);
+    expect(stdout).toContain("Authorization result for session s1: reject");
     expect(stderr).toBe("");
 
     stdoutSpy.mockRestore();

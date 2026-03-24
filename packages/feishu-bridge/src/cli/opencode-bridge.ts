@@ -628,19 +628,19 @@ export const runSendSessionCard = async (
       requiredOperation
     });
 
-    const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
-    if (!sendResult.ok) {
-      process.stderr.write(`Failed to send session card message: ${sendResult.failure.message}\n`);
-      return 1;
-    }
-
-    persistSentMessageId({
-      repositories: deps.repositories,
-      session: nextSession,
-      messageId: sendResult.response.messageId
-    });
-
     if (!shouldWaitForAuthorization) {
+      const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
+      if (!sendResult.ok) {
+        process.stderr.write(`Failed to send session card message: ${sendResult.failure.message}\n`);
+        return 1;
+      }
+
+      persistSentMessageId({
+        repositories: deps.repositories,
+        session: nextSession,
+        messageId: sendResult.response.messageId
+      });
+
       process.stdout.write(`Session ${sessionId} session card sent.\n`);
       return 0;
     }
@@ -670,24 +670,50 @@ export const runSendSessionCard = async (
       }
 
       const incomingSessionId = value?.sessionId;
-      const decision = value?.action;
-      if (
-        incomingSessionId !== sessionId
-        || (decision !== "approve" && decision !== "reject")
-      ) {
+      const rawAction = value?.action;
+      if (incomingSessionId !== sessionId) {
+        return;
+      }
+
+      const decision: "approve" | "reject" | null =
+        rawAction === "accept_once" || rawAction === "accept_always"
+          ? "approve"
+          : rawAction === "reject"
+            ? "reject"
+            : null;
+      if (!decision) {
         return;
       }
 
       if (timeoutHandle) {
         clearTimeout(timeoutHandle);
+        timeoutHandle = null;
       }
       resolveAuthorizationDecision?.(decision);
     });
 
     await runtime.start();
+    const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
+    if (!sendResult.ok) {
+      process.stderr.write(`Failed to send session card message: ${sendResult.failure.message}\n`);
+      if (timeoutHandle) {
+        clearTimeout(timeoutHandle);
+        timeoutHandle = null;
+      }
+      await runtime.stop();
+      return 1;
+    }
+
+    persistSentMessageId({
+      repositories: deps.repositories,
+      session: nextSession,
+      messageId: sendResult.response.messageId
+    });
+
     const authorizationDecision = await authorizationDecisionPromise;
     if (timeoutHandle) {
       clearTimeout(timeoutHandle);
+      timeoutHandle = null;
     }
     await runtime.stop();
 

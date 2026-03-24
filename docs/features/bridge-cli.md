@@ -116,6 +116,15 @@ opencode-bridge send-session-card \
 - 30 秒内未收到匹配回调时输出错误：
   `Timed out waiting for authorization decision for session <id>`，并以退出码 `1` 退出
 
+> **⚠️ 前置配置（避免错误码 200340）：** 使用 `--wait` 或运行 `start` 时，飞书侧按钮回调通过长连接传递。
+> 必须在飞书开发者后台完成以下配置，否则用户点击卡片按钮时会显示 "出错了，请稍后重试 code:200340"：
+> 1. 进入 **开发配置 → 事件与回调 → 回调配置** 页签
+> 2. 订阅方式选择 **「使用长连接接收回调」**（而非填写回调 URL）
+> 3. 在「已订阅的回调」中添加 **`card.action.trigger`（卡片回传交互）**
+> 4. 保存并发布最新应用版本使配置生效
+
+> **卡片按钮 action 映射：** 授权卡片的按钮回调值为 `accept_once`（本次接受）、`accept_always`（永久接受）、`reject`（拒绝）。
+> `--wait` 会将 `accept_once` 和 `accept_always` 均映射为 `approve` 输出。
 ### `opencode-bridge simulate-session-reply`
 
 离线模拟入站飞书回复，直接写入 SQLite，无需真实飞书连接。
