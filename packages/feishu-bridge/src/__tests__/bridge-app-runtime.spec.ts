@@ -73,6 +73,51 @@ describe("BridgeApp runtime wiring", () => {
     await app.stop();
   });
 
+  it("calls onRawInboundEnvelope with the full envelope when a card action is received", async () => {
+    const storage = createNodeStorageDriver(":memory:");
+    const repositories = createSqliteBridgeRepositories(storage);
+    const runtime = new InMemoryLongConnectionRuntime();
+    const httpHost = createHttpHostStub();
+    const onRawInboundEnvelope = vi.fn();
+
+    const app = createBridgeApp({
+      storage,
+      ingressHandler: async () => new Response(null, { status: 204 }),
+      longConnectionRuntime: runtime,
+      httpHost,
+      repositories,
+      onRawInboundEnvelope
+    });
+
+    await app.start();
+
+    const envelope = {
+      ingressId: "ingress-card-1",
+      receivedAt: "2026-03-25T10:00:00.000Z",
+      signature: "sig-card",
+      payload: {
+        header: { event_type: "card.action.trigger" },
+        event: {
+          open_id: "ou_card_user",
+          action: {
+            tag: "button",
+            value: { action: "approve", sessionId: "sess-1", openId: "ou_card_user" }
+          },
+          open_message_id: "om_card_1"
+        }
+      },
+      ack: () => {}
+    };
+
+    await runtime.emit(envelope);
+    await Promise.resolve();
+
+    expect(onRawInboundEnvelope).toHaveBeenCalledTimes(1);
+    expect(onRawInboundEnvelope).toHaveBeenCalledWith(envelope);
+
+    await app.stop();
+  });
+
   it("allows manual dispatch calls after app shutdown", async () => {
     const storage = createNodeStorageDriver(":memory:");
     const repositories = createSqliteBridgeRepositories(storage);

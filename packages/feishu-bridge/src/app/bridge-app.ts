@@ -3,6 +3,7 @@ import { prepareSqliteDatabase } from "../db/sqlite.js";
 import { createReplyAwareLongConnectionReceiver, type ReplyAwareLongConnectionReceiverDependencies } from "../runtime/long-connection/reply-aware-receiver.js";
 import {
   attachLongConnectionReceiver,
+  type LongConnectionInboundEnvelope,
   type LongConnectionRuntime
 } from "../runtime/long-connection/runtime.js";
 import type { NodeHttpHost } from "../server/http-host.js";
@@ -15,6 +16,7 @@ export type BridgeAppDependencies = {
   repositories: ReplyAwareLongConnectionReceiverDependencies["repositories"] & {
     upsertInboundEvent: ReplyAwareLongConnectionReceiverDependencies["persistInboundEvent"];
   };
+  onRawInboundEnvelope?: (envelope: LongConnectionInboundEnvelope) => void;
   outboundDispatch?: () => Promise<void>;
 };
 
@@ -35,6 +37,7 @@ export const createBridgeApp = (deps: BridgeAppDependencies): BridgeApp => {
       });
 
       attachLongConnectionReceiver(deps.longConnectionRuntime, async (envelope) => {
+        deps.onRawInboundEnvelope?.(envelope);
         await receiver.handleEnvelope(envelope);
       });
 
