@@ -16,12 +16,12 @@ import type { SqliteBridgeRepositories } from "../db/repositories.js";
 import type { TestSession, TestSessionState } from "../db/test-session-contracts.js";
 import type { NormalizedResolvedReply } from "../services/reply-resolution/reply-resolution-service.js";
 import type { FeishuMessageTransport } from "../feishu/message-api.js";
-import type { LongConnectionRuntime } from "../runtime/long-connection/runtime.js";
+import { attachLongConnectionReceiver, type LongConnectionInboundEnvelope, type LongConnectionRuntime } from "../runtime/long-connection/runtime.js";
 
 const usageText = `Usage: opencode-bridge <command> [options]
 
 Commands:
-  start                           Start the bridge server
+  start                           Start the bridge server (optional: --debug-callbacks)
   send-session-start              Send a session start notification to Feishu
   send-session-status             Send a session status update to Feishu
   send-session-card               Send a session-scoped authorization card to Feishu
@@ -29,7 +29,8 @@ Commands:
   simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
 Options:
-  --help   Show this help message
+  --help               Show this help message
+  --debug-callbacks    Print raw inbound long-connection envelopes to stdout (start only)
 
 Config (environment variables):
   BRIDGE_PLUGIN_SHARED_SECRET           Required. Minimum 16 characters.
@@ -46,13 +47,16 @@ Default listen address: http://127.0.0.1:4319/plugin-ingress`;
 export type BuildBridgeAppDepsOptions = {
   createStorageDriver?: (sqlitePath: string) => StorageDriver;
   createRuntime?: (config: BridgeFeishuConfig) => LongConnectionRuntime;
+  onRawInboundEnvelope?: (envelope: LongConnectionInboundEnvelope) => void;
   outboundDispatch?: () => Promise<void>;
 };
 
 export type BuildSendCommandDepsOptions = {
   createStorageDriver?: (sqlitePath: string) => StorageDriver;
   createTransport?: (config: BridgeFeishuConfig) => FeishuMessageTransport;
+  createRuntime?: (config: BridgeFeishuConfig) => LongConnectionRuntime;
   createRepositories?: (storage: StorageDriver) => Pick<SqliteBridgeRepositories, "upsertTestSession" | "getTestSession">;
+  waitTimeoutMs?: number;
 };
 
 export type BuildSimulateCommandDepsOptions = {
@@ -241,7 +245,8 @@ export const buildSendCommandDeps = async (
   return {
     storage,
     repositories,
-    transport
+    transport,
+    feishuConfig
   };
 };
 
@@ -337,6 +342,7 @@ export const buildBridgeAppDeps = async (
       getRejectionByCorrelation: repositories.getRejectionByCorrelation.bind(repositories),
       upsertInboundEvent: repositories.upsertInboundEvent.bind(repositories)
     },
+    onRawInboundEnvelope: options.onRawInboundEnvelope,
     outboundDispatch
   });
 
@@ -355,7 +361,10 @@ const printUsage = (): void => {
   process.stdout.write(`${usageText}\n`);
 };
 
-const runStart = async (): Promise<null | number> => {
+const runStart = async (argv: string[]): Promise<null | number> => {
+  const args = parseArgs(argv);
+  const debugCallbacks = "debug-callbacks" in args;
+
   let config: BridgeConfig;
   try {
     config = loadBridgeConfigFromEnv();
@@ -380,7 +389,18 @@ const runStart = async (): Promise<null | number> => {
     return 1;
   }
 
-  const { app, httpHost } = await buildBridgeAppDeps(config);
+  const { app, httpHost } = await buildBridgeAppDeps(config, {
+    ...(debugCallbacks
+      ? {
+          onRawInboundEnvelope: (envelope) => {
+            const payload = envelope.payload as Record<string, unknown> | null | undefined;
+            const header = payload?.header as Record<string, unknown> | null | undefined;
+            const eventType = (header?.event_type as string | undefined) ?? "unknown";
+            process.stdout.write(`[${eventType}] ${envelope.receivedAt}\n  raw: ${JSON.stringify(envelope.payload, null, 2)}\n`);
+          }
+        }
+      : {})
+  });
   let stopping = false;
 
   const stopAndExit = async () => {
@@ -543,8 +563,14 @@ const runSendSessionStatus = async (argv: string[]): Promise<number> => {
   }
 };
 
-const runSendSessionCard = async (argv: string[]): Promise<number> => {
+const DEFAULT_WAIT_FOR_AUTH_TIMEOUT_MS = 30_000;
+
+export const runSendSessionCard = async (
+  argv: string[],
+  options: BuildSendCommandDepsOptions = {}
+): Promise<number> => {
   const args = parseArgs(argv);
+  const shouldWaitForAuthorization = "wait" in args;
   const kind = requireArg(args, "--kind");
   if (!kind) {
     return 1;
@@ -578,7 +604,7 @@ const runSendSessionCard = async (argv: string[]): Promise<number> => {
   const taskId = args["task-id"];
 
   const { renderFeishuMessageForSessionCard } = await import("../services/outbound/message-renderer.js");
-  const deps = await buildSendCommandDeps(config);
+  const deps = await buildSendCommandDeps(config, options);
 
   try {
     const existingSession = deps.repositories.getTestSession(sessionId);
@@ -614,7 +640,63 @@ const runSendSessionCard = async (argv: string[]): Promise<number> => {
       messageId: sendResult.response.messageId
     });
 
-    process.stdout.write(`Session ${sessionId} session card sent.\n`);
+    if (!shouldWaitForAuthorization) {
+      process.stdout.write(`Session ${sessionId} session card sent.\n`);
+      return 0;
+    }
+
+    const waitTimeoutMs = options.waitTimeoutMs ?? DEFAULT_WAIT_FOR_AUTH_TIMEOUT_MS;
+    const runtime = options.createRuntime?.(deps.feishuConfig) ?? await createDefaultRuntime(deps.feishuConfig);
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    let resolveAuthorizationDecision: ((decision: "approve" | "reject" | "timeout") => void) | null = null;
+
+    const authorizationDecisionPromise = new Promise<"approve" | "reject" | "timeout">((resolve) => {
+      resolveAuthorizationDecision = resolve;
+      timeoutHandle = setTimeout(() => {
+        resolve("timeout");
+      }, waitTimeoutMs);
+    });
+
+    attachLongConnectionReceiver(runtime, async (envelope) => {
+      const payload = envelope.payload as Record<string, unknown> | null | undefined;
+      const header = payload?.header as Record<string, unknown> | null | undefined;
+      const event = payload?.event as Record<string, unknown> | null | undefined;
+      const action = event?.action as Record<string, unknown> | null | undefined;
+      const value = action?.value as Record<string, unknown> | null | undefined;
+
+      const eventType = header?.event_type;
+      if (eventType !== "card.action.trigger") {
+        return;
+      }
+
+      const incomingSessionId = value?.sessionId;
+      const decision = value?.action;
+      if (
+        incomingSessionId !== sessionId
+        || (decision !== "approve" && decision !== "reject")
+      ) {
+        return;
+      }
+
+      if (timeoutHandle) {
+        clearTimeout(timeoutHandle);
+      }
+      resolveAuthorizationDecision?.(decision);
+    });
+
+    await runtime.start();
+    const authorizationDecision = await authorizationDecisionPromise;
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+    await runtime.stop();
+
+    if (authorizationDecision === "timeout") {
+      process.stderr.write(`Timed out waiting for authorization decision for session ${sessionId}\n`);
+      return 1;
+    }
+
+    process.stdout.write(`Authorization result for session ${sessionId}: ${authorizationDecision}\n`);
     return 0;
   } finally {
     deps.storage.close();
@@ -730,7 +812,7 @@ export const runCli = async (argv: string[]): Promise<null | number> => {
 
   const [subcommand, ...subcommandArgs] = argv;
   if (subcommand === "start") {
-    return runStart();
+    return runStart(subcommandArgs);
   }
 
   if (subcommand === "send-session-start") {

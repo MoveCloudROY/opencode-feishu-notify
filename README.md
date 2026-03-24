@@ -45,6 +45,9 @@ cp .env.example .env
 # 启动（从源码运行，自动加载 .env）
 bun run opencode-bridge -- start
 
+# 可选：调试模式，实时打印每条入站回调原始 payload
+bun run opencode-bridge -- start --debug-callbacks
+
 # 查看帮助
 bun run opencode-bridge -- --help
 bun run opencode-bridge -- start --help
@@ -53,6 +56,8 @@ bun run opencode-bridge -- start --help
 > 说明：仓库根目录提供了 `bun run opencode-bridge` 的 CLI 入口；首次运行前需要先执行 `bun run build:bridge` 生成 dist 产物。
 
 Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
+
+当使用 `--debug-callbacks` 启动时，Bridge 会在 stdout 输出每条入站长连接 envelope 的事件类型与原始 payload（pretty JSON），用于排查飞书卡片按钮回调与其他入站事件。
 
 停止 Bridge：使用 Ctrl+C（SIGINT）或向进程发送 SIGTERM 信号。
 
@@ -69,7 +74,7 @@ Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 | `BRIDGE_FEISHU_APP_SECRET` | `start` 必填 | — | 飞书应用 App Secret |
 | `BRIDGE_FEISHU_OPEN_ID` | 可选 | — | 飞书用户 open_id 默认值（send 类命令可省略 --open-id） |
 
-Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`send-session-start`、`send-session-status`、`send-session-card`、`simulate-session-reply`、`simulate-session-authorization`）。详见 [Bridge CLI 文档](docs/features/bridge-cli.md)。
+Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`send-session-start`、`send-session-status`、`send-session-card`、`simulate-session-reply`、`simulate-session-authorization`）。其中 `send-session-card` 支持 `--wait`，可在发卡后阻塞等待用户在飞书卡片上点击 `approve/reject`（30 秒超时）。详见 [Bridge CLI 文档](docs/features/bridge-cli.md)。
 
 ### Step 3: 安装和配置 Plugin
 

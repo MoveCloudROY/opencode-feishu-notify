@@ -23,12 +23,18 @@ bun run opencode-bridge -- --help
 
 启动 Bridge 服务。
 
+**可选参数：**
+- `--debug-callbacks` — 实时打印每条长连接入站 envelope 的原始 payload（只观察，不写入额外状态）
+
 ```bash
 # 最小启动命令
 export BRIDGE_PLUGIN_SHARED_SECRET=your-secret-min-16-chars
 export BRIDGE_FEISHU_APP_ID=cli_xxx
 export BRIDGE_FEISHU_APP_SECRET=xxx
 bun run opencode-bridge -- start
+
+# 调试回调原始入站事件
+bun run opencode-bridge -- start --debug-callbacks
 ```
 
 启动成功后输出：
@@ -84,6 +90,7 @@ opencode-bridge send-session-status \
 **可选参数：**
 - `--open-id <id>` — 飞书用户 open_id（覆盖 `BRIDGE_FEISHU_OPEN_ID` 环境变量）
 - `--task-id <id>` — 关联的任务 ID
+- `--wait` — 发送卡片后启动飞书长连接并阻塞等待授权结果（最多 30 秒）
 
 ```bash
 opencode-bridge send-session-card \
@@ -92,7 +99,22 @@ opencode-bridge send-session-card \
   --required-operation "approve production deployment" \
   --open-id ou_xxx \
   --task-id task-123
+
+# 发送后等待用户点击卡片按钮（approve / reject）
+opencode-bridge send-session-card \
+  --kind authorization \
+  --session-id sess-001 \
+  --required-operation "approve production deployment" \
+  --open-id ou_xxx \
+  --wait
 ```
+
+当使用 `--wait` 时：
+
+- 成功收到匹配 `session-id` 的授权回调后输出：
+  `Authorization result for session <id>: <approve|reject>`
+- 30 秒内未收到匹配回调时输出错误：
+  `Timed out waiting for authorization decision for session <id>`，并以退出码 `1` 退出
 
 ### `opencode-bridge simulate-session-reply`
 
@@ -130,7 +152,7 @@ opencode-bridge simulate-session-authorization \
 Usage: opencode-bridge <command> [options]
 
 Commands:
-  start                           Start the bridge server
+  start                           Start the bridge server (optional: --debug-callbacks)
   send-session-start              Send a session start notification to Feishu
   send-session-status             Send a session status update to Feishu
   send-session-card               Send a session-scoped authorization card to Feishu
@@ -138,7 +160,8 @@ Commands:
   simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
 Options:
-  --help   Show this help message
+  --help               Show this help message
+  --debug-callbacks    Print raw inbound long-connection envelopes to stdout (start only)
 
 Config (environment variables):
   BRIDGE_PLUGIN_SHARED_SECRET           Required. Minimum 16 characters.
