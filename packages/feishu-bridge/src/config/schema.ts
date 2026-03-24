@@ -16,7 +16,8 @@ export const BridgeConfigEnvSchema = z.object({
   BRIDGE_BINDING_TTL_SECONDS: positiveIntegerFromString.default(86400),
   BRIDGE_LEDGER_TTL_SECONDS: positiveIntegerFromString.default(604800),
   BRIDGE_FEISHU_APP_ID: z.string().min(1).optional(),
-  BRIDGE_FEISHU_APP_SECRET: z.string().min(1).optional()
+  BRIDGE_FEISHU_APP_SECRET: z.string().min(1).optional(),
+  BRIDGE_FEISHU_OPEN_ID: z.string().min(1).optional()
 });
 
 export type BridgeConfig = z.infer<typeof BridgeConfigEnvSchema>;
