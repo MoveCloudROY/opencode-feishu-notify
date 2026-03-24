@@ -132,6 +132,7 @@ Commands:
   start                           Start the bridge server
   send-session-start              Send a session start notification to Feishu
   send-session-status             Send a session status update to Feishu
+  send-session-card               Send a session-scoped authorization card to Feishu
   simulate-session-reply          Simulate an inbound reply for a test session (offline)
   simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
@@ -163,10 +164,6 @@ Bridge **没有** `stop` 子命令。停止方式：
 - 后台运行时：向进程发送 SIGTERM
 
 两种信号均会触发优雅停止：先停止 HTTP 服务，再停止长连接运行时，最后关闭 SQLite 连接。
-
-## 环境变量
-
-在源码仓库中运行时，可以通过 `bun run opencode-bridge -- ...` 自动加载根目录下的 `.env` 文件。这是因为 `scripts/opencode-bridge-cli.mjs` 包装器会自动注入 `--env-file` 参数。直接运行构建后的二进制文件或通过 `node` 运行则不会自动加载 `.env`。
 
 ## 环境变量
 
