@@ -198,9 +198,9 @@ describe("renderFeishuMessageForSessionCard", () => {
     const card = JSON.parse(rendered.request.content);
     const buttons = card.body.elements[1]?.actions ?? [];
     expect(buttons).toHaveLength(3);
-    expect(buttons[0]?.behavior_list?.[0]?.value?.action).toBe("accept_once");
-    expect(buttons[1]?.behavior_list?.[0]?.value?.action).toBe("accept_always");
-    expect(buttons[2]?.behavior_list?.[0]?.value?.action).toBe("reject");
+    expect(buttons[0]?.value?.action).toBe("accept_once");
+    expect(buttons[1]?.value?.action).toBe("accept_always");
+    expect(buttons[2]?.value?.action).toBe("reject");
   });
 
   it("authorization card callback values include sessionId and openId", () => {
@@ -213,8 +213,8 @@ describe("renderFeishuMessageForSessionCard", () => {
     const rendered = renderFeishuMessageForSessionCard(message);
     const card = JSON.parse(rendered.request.content);
     const buttons = card.body.elements[1]?.actions ?? [];
-    buttons.forEach((button: { behavior_list?: Array<{ value?: Record<string, unknown> }> }) => {
-      const value = button.behavior_list?.[0]?.value;
+    buttons.forEach((button: { value?: Record<string, unknown> }) => {
+      const value = button.value;
       expect(value?.sessionId).toBe("s1");
       expect(value?.openId).toBe("ou_test");
     });
@@ -231,8 +231,8 @@ describe("renderFeishuMessageForSessionCard", () => {
     const rendered = renderFeishuMessageForSessionCard(message);
     const card = JSON.parse(rendered.request.content);
     const buttons = card.body.elements[1]?.actions ?? [];
-    buttons.forEach((button: { behavior_list?: Array<{ value?: Record<string, unknown> }> }) => {
-      const value = button.behavior_list?.[0]?.value;
+    buttons.forEach((button: { value?: Record<string, unknown> }) => {
+      const value = button.value;
       expect(value?.taskId).toBe("t1");
     });
   });
