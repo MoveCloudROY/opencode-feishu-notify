@@ -104,14 +104,16 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
     this.handler = handler;
   }
 
-  public async start(): Promise<void> {
+  public start(): Promise<void> {
     if (this.running) {
-      return;
+      return Promise.resolve();
     }
 
     this.running = true;
     this.reconnectAttempts = 0;
-    this.connect();
+    return new Promise<void>((resolve) => {
+      this.connect(resolve);
+    });
   }
 
   public async stop(): Promise<void> {
@@ -120,7 +122,7 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
     this.detachAndCloseSocket();
   }
 
-  private connect(): void {
+  private connect(onOpen?: () => void): void {
     if (!this.running) {
       return;
     }
@@ -132,6 +134,7 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
     socket.onopen = () => {
       this.reconnectAttempts = 0;
       this.clearReconnectTimer();
+      onOpen?.();
     };
 
     socket.onmessage = (event) => {

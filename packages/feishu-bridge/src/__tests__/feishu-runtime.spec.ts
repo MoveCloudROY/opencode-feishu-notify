@@ -57,7 +57,9 @@ describe("createFeishuLongConnectionRuntime", () => {
     });
     runtime.setInboundHandler(handler);
 
-    await runtime.start();
+    const startPromise = runtime.start();
+    MockWebSocket.instances[0]?.emitOpen();
+    await startPromise;
     expect(MockWebSocket.instances).toHaveLength(1);
 
     MockWebSocket.instances[0]?.emitMessage(
@@ -85,7 +87,9 @@ describe("createFeishuLongConnectionRuntime", () => {
     vi.useFakeTimers();
     const runtime = createFeishuLongConnectionRuntime(config);
 
-    await runtime.start();
+    const startPromise = runtime.start();
+    MockWebSocket.instances[0]?.emitOpen();
+    await startPromise;
     const socket = MockWebSocket.instances[0]!;
 
     await runtime.stop();
@@ -100,7 +104,9 @@ describe("createFeishuLongConnectionRuntime", () => {
     vi.useFakeTimers();
     const runtime = createFeishuLongConnectionRuntime(config);
 
-    await runtime.start();
+    const startPromise = runtime.start();
+    MockWebSocket.instances[0]?.emitOpen();
+    await startPromise;
     expect(MockWebSocket.instances).toHaveLength(1);
 
     for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -112,6 +118,26 @@ describe("createFeishuLongConnectionRuntime", () => {
     MockWebSocket.instances.at(-1)?.emitClose();
     await vi.advanceTimersByTimeAsync(5000);
     expect(MockWebSocket.instances).toHaveLength(6);
+
+    await runtime.stop();
+  });
+
+  it("start() resolves only after onopen fires, not immediately on connect", async () => {
+    const runtime = createFeishuLongConnectionRuntime(config);
+
+    let resolved = false;
+    const startPromise = runtime.start().then(() => {
+      resolved = true;
+    });
+
+    // Socket created but onopen not yet fired — start() must still be pending
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(resolved).toBe(false);
+
+    // Emit onopen — start() should now resolve
+    MockWebSocket.instances[0]?.emitOpen();
+    await startPromise;
+    expect(resolved).toBe(true);
 
     await runtime.stop();
   });
