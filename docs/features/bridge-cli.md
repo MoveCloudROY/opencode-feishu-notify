@@ -43,9 +43,9 @@ Bridge running at http://127.0.0.1:4319/plugin-ingress
 
 **必填参数：**
 - `--session-id <id>` — 测试会话 ID
-- `--open-id <id>` — 飞书用户 open_id
 
 **可选参数：**
+- `--open-id <id>` — 飞书用户 open_id（可通过 `BRIDGE_FEISHU_OPEN_ID` 环境变量省略）
 - `--task-id <id>` — 关联的任务 ID
 
 ```bash
@@ -61,9 +61,10 @@ opencode-bridge send-session-start \
 
 **必填参数：**
 - `--session-id <id>` — 测试会话 ID
-- `--open-id <id>` — 飞书用户 open_id
 - `--status <status>` — 状态值：`completed`、`success`、`interrupted`、`awaiting_reply`、`awaiting_authorization`
 
+**可选参数：**
+- `--open-id <id>` — 飞书用户 open_id（可通过 `BRIDGE_FEISHU_OPEN_ID` 环境变量省略）
 ```bash
 opencode-bridge send-session-status \
   --session-id sess-001 \
@@ -181,6 +182,8 @@ Bridge **没有** `stop` 子命令。停止方式：
 配置通过 Zod schema（`packages/feishu-bridge/src/config/schema.ts`）在启动时验证。验证失败时，CLI 输出错误信息并以退出码 `1` 退出。
 
 > **注意：** `simulate-session-reply` 和 `simulate-session-authorization` 不需要飞书凭据，可完全离线运行。
+
+在源码仓库中运行时，可以通过 `bun run opencode-bridge -- ...` 自动加载根目录下的 `.env` 文件。这是因为 `scripts/opencode-bridge-cli.mjs` 包装器会自动注入 `--env-file` 参数。直接运行构建后的二进制文件或通过 `node` 运行则不会自动加载 `.env`。
 
 ## 启动流程
 
