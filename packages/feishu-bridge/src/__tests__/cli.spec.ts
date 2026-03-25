@@ -239,6 +239,8 @@ describe("opencode-bridge cli wiring", () => {
     expect(stdout).toContain("BRIDGE_FEISHU_OPEN_ID");
     expect(stdout).toContain("simulate-session-reply");
     expect(stdout).toContain("simulate-session-authorization");
+    expect(stdout).toContain("single_selection");
+    expect(stdout).toContain("multi_selection");
 
     stdoutSpy.mockRestore();
   });
