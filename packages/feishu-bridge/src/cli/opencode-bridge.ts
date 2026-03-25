@@ -603,7 +603,7 @@ export const runSendSessionCard = async (
 
   const taskId = args["task-id"];
 
-  const { renderFeishuMessageForSessionCard } = await import("../services/outbound/message-renderer.js");
+  const { renderFeishuMessageForSessionCard, renderAuthorizationCardAckResponse } = await import("../services/outbound/message-renderer.js");
   const deps = await buildSendCommandDeps(config, options);
 
   try {
@@ -620,13 +620,14 @@ export const runSendSessionCard = async (
 
     deps.repositories.upsertTestSession(nextSession);
 
-    const rendered = renderFeishuMessageForSessionCard({
-      kind: "authorization",
+    const cardMessage = {
+      kind: "authorization" as const,
       sessionId,
       openId,
       taskId: nextSession.taskId,
       requiredOperation
-    });
+    };
+    const rendered = renderFeishuMessageForSessionCard(cardMessage);
 
     if (!shouldWaitForAuthorization) {
       const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
@@ -648,9 +649,9 @@ export const runSendSessionCard = async (
     const waitTimeoutMs = options.waitTimeoutMs ?? DEFAULT_WAIT_FOR_AUTH_TIMEOUT_MS;
     const runtime = options.createRuntime?.(deps.feishuConfig) ?? await createDefaultRuntime(deps.feishuConfig);
     let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-    let resolveAuthorizationDecision: ((decision: "approve" | "reject" | "timeout") => void) | null = null;
+    let resolveAuthorizationDecision: ((decision: "approve_once" | "approve_always" | "reject" | "timeout") => void) | null = null;
 
-    const authorizationDecisionPromise = new Promise<"approve" | "reject" | "timeout">((resolve) => {
+    const authorizationDecisionPromise = new Promise<"approve_once" | "approve_always" | "reject" | "timeout">((resolve) => {
       resolveAuthorizationDecision = resolve;
       timeoutHandle = setTimeout(() => {
         resolve("timeout");
@@ -658,6 +659,7 @@ export const runSendSessionCard = async (
     });
 
     attachLongConnectionReceiver(runtime, async (envelope) => {
+      if (process.env["FEISHU_RUNTIME_DEBUG"] === "1") { process.stderr.write(`[send-session-card] envelope received, payload: ${JSON.stringify(envelope.payload, null, 2)}\n`); }
       const payload = envelope.payload as Record<string, unknown> | null | undefined;
       const header = payload?.header as Record<string, unknown> | null | undefined;
       const event = payload?.event as Record<string, unknown> | null | undefined;
@@ -675,12 +677,14 @@ export const runSendSessionCard = async (
         return;
       }
 
-      const decision: "approve" | "reject" | null =
-        rawAction === "accept_once" || rawAction === "accept_always"
-          ? "approve"
-          : rawAction === "reject"
-            ? "reject"
-            : null;
+      const decision: "approve_once" | "approve_always" | "reject" | null =
+        rawAction === "accept_once"
+          ? "approve_once"
+          : rawAction === "accept_always"
+            ? "approve_always"
+            : rawAction === "reject"
+              ? "reject"
+              : null;
       if (!decision) {
         return;
       }
@@ -689,7 +693,11 @@ export const runSendSessionCard = async (
         clearTimeout(timeoutHandle);
         timeoutHandle = null;
       }
-      resolveAuthorizationDecision?.(decision);
+      const cardAck = renderAuthorizationCardAckResponse(cardMessage, decision);
+      // Defer resolving the decision promise until after this handler returns,
+      // so feishu-runtime.ts can send the ACK frame before runtime.stop() is called.
+      Promise.resolve().then(() => resolveAuthorizationDecision?.(decision));
+      return { data: cardAck };
     });
 
     await runtime.start();

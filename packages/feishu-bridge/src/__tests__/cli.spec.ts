@@ -810,7 +810,7 @@ describe("opencode-bridge cli wiring", () => {
     stderrSpy.mockRestore();
   });
 
-  it("send-session-card --wait maps accept_once to approve and exits 0", async () => {
+  it("send-session-card --wait maps accept_once to approve_once and exits 0", async () => {
     setFeishuEnv();
     const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -889,14 +889,14 @@ describe("opencode-bridge cli wiring", () => {
     const stderr = collectWrites(stderrSpy.mock.calls);
 
     expect(result).toBe(0);
-    expect(stdout).toContain("Authorization result for session s1: approve");
+    expect(stdout).toContain("Authorization result for session s1: approve_once");
     expect(stderr).toBe("");
 
     stdoutSpy.mockRestore();
     stderrSpy.mockRestore();
   });
 
-  it("send-session-card --wait maps accept_always to approve and exits 0", async () => {
+  it("send-session-card --wait maps accept_always to approve_always and exits 0", async () => {
     setFeishuEnv();
     const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -975,7 +975,7 @@ describe("opencode-bridge cli wiring", () => {
     const stderr = collectWrites(stderrSpy.mock.calls);
 
     expect(result).toBe(0);
-    expect(stdout).toContain("Authorization result for session s1: approve");
+    expect(stdout).toContain("Authorization result for session s1: approve_always");
     expect(stderr).toBe("");
 
     stdoutSpy.mockRestore();
