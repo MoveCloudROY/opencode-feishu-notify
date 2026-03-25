@@ -1606,4 +1606,63 @@ describe("send-session-card selection kinds", () => {
     expect(stderr).toContain("Timed out");
     stderrSpy.mockRestore();
   });
+  it("single_selection --wait resolves with customText when submit_custom fires", async () => {
+    setFeishuEnv();
+    vi.spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession: vi.fn(), getTestSession: vi.fn(() => null) } as never);
+    vi.spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } })) });
+    vi.spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSelectionCard")
+      .mockReturnValue({
+        previewText: "preview",
+        request: { receiveIdType: "open_id", receiveId: "ou_test", msgType: "interactive", content: "{}" },
+      });
+    vi.spyOn(await import("../services/outbound/message-renderer.js"), "renderSelectionCardAckResponse")
+      .mockReturnValue({ toast: { type: "success", content: "ok" }, card: { type: "raw", data: {} } } as never);
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    vi.spyOn(await import("../runtime/long-connection/feishu-runtime.js"), "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtime);
+
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const cliPromise = runCli([
+      "send-session-card", "--kind", "single_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--prompt", "请选择",
+      "--option", "A:基础规划方案:描述:recommended",
+      "--open-id", "ou_test",
+      "--wait",
+    ]);
+
+    // Feishu delivers form values under event.action.form_value (not event.form_value)
+    const envelope = {
+      ingressId: "ingress-1",
+      receivedAt: new Date().toISOString(),
+      signature: "sig",
+      payload: {
+        header: { event_type: "card.action.trigger" },
+        event: {
+          action: {
+            value: { action: "submit_custom", sessionId: "s1", openId: "ou_test" },
+            form_value: { custom_answer: "我的自定义方案" },
+          },
+        },
+      },
+      ack: () => {},
+    };
+
+    for (let i = 0; i < 20; i++) {
+      try { await runtime.emit(envelope); break; } catch { await new Promise((r) => setTimeout(r, 1)); }
+    }
+
+    const result = await cliPromise;
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    expect(result).toBe(0);
+    expect(stdout).toContain("我的自定义方案");
+
+    stdoutSpy.mockRestore();
+  });
+
 });

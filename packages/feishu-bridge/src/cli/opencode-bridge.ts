@@ -742,8 +742,8 @@ const runSelectionCard = async (
       }
 
       if (rawAction === "submit_custom") {
-        const formValues = event?.form_value as Record<string, unknown> | undefined;
-        const customText = (formValues?.custom_answer as string) ?? (value?.custom_answer as string) ?? "";
+        const formValues = action?.form_value as Record<string, unknown> | undefined;
+        const customText = (formValues?.custom_answer as string) ?? "";
         if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
         const cardAck = renderSelectionCardAckResponse(cardMessage, [], customText || undefined);
         Promise.resolve().then(() => resolveResult?.({ labels: [], customText: customText || undefined }));
