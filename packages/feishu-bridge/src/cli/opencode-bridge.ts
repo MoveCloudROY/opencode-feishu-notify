@@ -24,13 +24,17 @@ Commands:
   start                           Start the bridge server (optional: --debug-callbacks)
   send-session-start              Send a session start notification to Feishu
   send-session-status             Send a session status update to Feishu
-  send-session-card               Send a session-scoped authorization card to Feishu
+  send-session-card               Send a session-scoped card (--kind authorization|single_selection|multi_selection)
   simulate-session-reply          Simulate an inbound reply for a test session (offline)
   simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
 Options:
   --help               Show this help message
   --debug-callbacks    Print raw inbound long-connection envelopes to stdout (start only)
+  --title              Card title (selection cards only)
+  --prompt             Card prompt text (selection cards only)
+  --option             Option in format label:name:description[:recommended] (repeatable, selection cards only)
+  --output             Output format: json (selection cards with --wait only)
 
 Config (environment variables):
   BRIDGE_PLUGIN_SHARED_SECRET           Required. Minimum 16 characters.
@@ -77,7 +81,7 @@ const VALID_SESSION_STATUSES = [
 
 const VALID_AUTHORIZATION_DECISIONS = ["approve", "reject"] as const;
 
-const VALID_SESSION_CARD_KINDS = ["authorization"] as const;
+const VALID_SESSION_CARD_KINDS = ["authorization", "single_selection", "multi_selection"] as const;
 
 const parseArgs = (argv: string[]): Record<string, string> => {
   const parsed: Record<string, string> = {};
@@ -100,6 +104,40 @@ const parseArgs = (argv: string[]): Record<string, string> => {
   }
 
   return parsed;
+};
+
+const parseMultiArg = (argv: string[], flag: string): string[] => {
+  const key = flag.replace(/^--/, "");
+  const results: string[] = [];
+
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === `--${key}` && i + 1 < argv.length && !argv[i + 1]?.startsWith("--")) {
+      results.push(argv[i + 1] as string);
+      i++;
+    }
+  }
+
+  return results;
+};
+
+type ParsedSelectionOption = {
+  label: string;
+  name: string;
+  description: string;
+  recommended: boolean;
+};
+
+const parseSelectionOption = (raw: string): ParsedSelectionOption | null => {
+  const parts = raw.split(":");
+  if (parts.length < 3) return null;
+  const [label, name, description, recommended] = parts;
+  if (!label || !name || !description) return null;
+  return {
+    label,
+    name,
+    description,
+    recommended: Boolean(recommended),
+  };
 };
 
 const requireArg = (args: Record<string, string>, flag: string): null | string => {
@@ -565,6 +603,195 @@ const runSendSessionStatus = async (argv: string[]): Promise<number> => {
 
 const DEFAULT_WAIT_FOR_AUTH_TIMEOUT_MS = 30_000;
 
+const runSelectionCard = async (
+  argv: string[],
+  kind: "single_selection" | "multi_selection",
+  options: BuildSendCommandDepsOptions = {}
+): Promise<number> => {
+  const args = parseArgs(argv);
+  const rawOptions = parseMultiArg(argv, "--option");
+
+  const sessionId = requireArg(args, "--session-id");
+  if (!sessionId) return 1;
+
+  const title = requireArg(args, "--title");
+  if (!title) return 1;
+
+  const prompt = requireArg(args, "--prompt");
+  if (!prompt) return 1;
+
+  if (rawOptions.length === 0) {
+    process.stderr.write("Missing required argument: --option (at least one required)\n");
+    return 1;
+  }
+
+  const parsedOptions = rawOptions.map(parseSelectionOption);
+  if (parsedOptions.some((o) => o === null)) {
+    process.stderr.write("Invalid --option format. Expected: label:name:description[:recommended]\n");
+    return 1;
+  }
+
+  const selectionOptions = parsedOptions as ParsedSelectionOption[];
+  const shouldWait = "wait" in args;
+  const outputFormat = args["output"] ?? "text";
+
+  const config = loadValidatedConfigForSendCommand();
+  if (!config) return 1;
+
+  const openId = resolveTargetOpenId(args, config);
+  if (!openId) return 1;
+
+  const taskId = args["task-id"];
+
+  const { renderFeishuMessageForSelectionCard, renderSelectionCardAckResponse,
+          formatSelectionResultAsText, formatSelectionResultAsJson } =
+    await import("../services/outbound/message-renderer.js");
+
+  const deps = await buildSendCommandDeps(config, options);
+
+  try {
+    const existingSession = deps.repositories.getTestSession(sessionId);
+    const nowIso = new Date().toISOString();
+    const nextSession = buildSessionRecord({
+      existing: existingSession,
+      sessionId,
+      openId,
+      taskId,
+      state: "awaiting_authorization",
+      nowIso,
+    });
+    deps.repositories.upsertTestSession(nextSession);
+
+    const cardMessage = {
+      kind,
+      sessionId,
+      openId,
+      taskId: nextSession.taskId,
+      title,
+      prompt,
+      options: selectionOptions,
+    };
+
+    if (!shouldWait) {
+      const rendered = renderFeishuMessageForSelectionCard(cardMessage);
+      const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
+      if (!sendResult.ok) {
+        process.stderr.write(`Failed to send selection card: ${sendResult.failure.message}\n`);
+        return 1;
+      }
+      persistSentMessageId({ repositories: deps.repositories, session: nextSession, messageId: sendResult.response.messageId });
+      process.stdout.write(`Session ${sessionId} selection card sent.\n`);
+      return 0;
+    }
+
+    // --wait mode
+    const waitTimeoutMs = options.waitTimeoutMs ?? DEFAULT_WAIT_FOR_AUTH_TIMEOUT_MS;
+    const runtime = options.createRuntime?.(deps.feishuConfig) ?? await createDefaultRuntime(deps.feishuConfig);
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    let resolveResult: ((result: { labels: string[]; customText?: string } | "timeout") => void) | null = null;
+    const selectedLabels = new Set<string>();
+
+    const resultPromise = new Promise<{ labels: string[]; customText?: string } | "timeout">((resolve) => {
+      resolveResult = resolve;
+      timeoutHandle = setTimeout(() => resolve("timeout"), waitTimeoutMs);
+    });
+
+    attachLongConnectionReceiver(runtime, async (envelope) => {
+      const payload = envelope.payload as Record<string, unknown> | null | undefined;
+      const header = payload?.header as Record<string, unknown> | null | undefined;
+      const event = payload?.event as Record<string, unknown> | null | undefined;
+      const action = event?.action as Record<string, unknown> | null | undefined;
+      const value = action?.value as Record<string, unknown> | null | undefined;
+
+      if (header?.event_type !== "card.action.trigger") return;
+      if (value?.sessionId !== sessionId) return;
+
+      const rawAction = value?.action;
+
+      if (rawAction === "select_option") {
+        const optionLabel = value?.optionLabel as string | undefined;
+        if (!optionLabel) return;
+
+        if (kind === "single_selection") {
+          if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
+          const cardAck = renderSelectionCardAckResponse(cardMessage, [optionLabel]);
+          Promise.resolve().then(() => resolveResult?.({ labels: [optionLabel] }));
+          return { data: cardAck };
+        } else {
+          if (selectedLabels.has(optionLabel)) {
+            selectedLabels.delete(optionLabel);
+          } else {
+            selectedLabels.add(optionLabel);
+          }
+          const refreshedCard = renderFeishuMessageForSelectionCard(cardMessage, selectedLabels);
+          return {
+            data: {
+              toast: { type: "info", content: `\u5df2\u9009: ${[...selectedLabels].join(",")}`, i18n: { zh_cn: `\u5df2\u9009: ${[...selectedLabels].join(",")}` } },
+              card: { type: "raw" as const, data: JSON.parse(refreshedCard.request.content) },
+            },
+          };
+        }
+      }
+
+      if (rawAction === "confirm_selection" && kind === "multi_selection") {
+        if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
+        const labels = [...selectedLabels];
+        const cardAck = renderSelectionCardAckResponse(cardMessage, labels);
+        Promise.resolve().then(() => resolveResult?.({ labels }));
+        return { data: cardAck };
+      }
+
+      if (rawAction === "submit_custom") {
+        const formValues = event?.form_value as Record<string, unknown> | undefined;
+        const customText = (formValues?.custom_answer as string) ?? (value?.custom_answer as string) ?? "";
+        if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
+        const cardAck = renderSelectionCardAckResponse(cardMessage, [], customText || undefined);
+        Promise.resolve().then(() => resolveResult?.({ labels: [], customText: customText || undefined }));
+        return { data: cardAck };
+      }
+    });
+
+    await runtime.start();
+    const rendered = renderFeishuMessageForSelectionCard(cardMessage);
+    const sendResult = await deps.transport.sendSingleUserMessage(rendered.request);
+    if (!sendResult.ok) {
+      process.stderr.write(`Failed to send selection card: ${sendResult.failure.message}\n`);
+      if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
+      await runtime.stop();
+      return 1;
+    }
+    persistSentMessageId({ repositories: deps.repositories, session: nextSession, messageId: sendResult.response.messageId });
+
+    const selectionResult = await resultPromise;
+    if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
+    await runtime.stop();
+
+    if (selectionResult === "timeout") {
+      process.stderr.write(`Timed out waiting for selection for session ${sessionId}\n`);
+      return 1;
+    }
+
+    const resolvedSelections = selectionResult.customText
+      ? [{ label: "custom", name: "custom", description: selectionResult.customText }]
+      : selectionResult.labels.map((lbl) => {
+          const opt = selectionOptions.find((o) => o.label === lbl);
+          return { label: lbl, name: opt?.name ?? lbl, description: opt?.description ?? "" };
+        });
+
+    const fullResult = { sessionId, selections: resolvedSelections };
+
+    if (outputFormat === "json") {
+      process.stdout.write(formatSelectionResultAsJson(fullResult) + "\n");
+    } else {
+      process.stdout.write(formatSelectionResultAsText(fullResult));
+    }
+
+    return 0;
+  } finally {
+    deps.storage.close();
+  }
+};
+
 export const runSendSessionCard = async (
   argv: string[],
   options: BuildSendCommandDepsOptions = {}
@@ -574,6 +801,15 @@ export const runSendSessionCard = async (
   const kind = requireArg(args, "--kind");
   if (!kind) {
     return 1;
+  }
+
+  if (!VALID_SESSION_CARD_KINDS.includes(kind as (typeof VALID_SESSION_CARD_KINDS)[number])) {
+    process.stderr.write(`Unsupported card kind: ${kind}. Must be one of: ${VALID_SESSION_CARD_KINDS.join(", ")}\n`);
+    return 1;
+  }
+
+  if (kind === "single_selection" || kind === "multi_selection") {
+    return runSelectionCard(argv, kind, options);
   }
 
   const sessionId = requireArg(args, "--session-id");
@@ -586,10 +822,6 @@ export const runSendSessionCard = async (
     return 1;
   }
 
-  if (!VALID_SESSION_CARD_KINDS.includes(kind as (typeof VALID_SESSION_CARD_KINDS)[number])) {
-    process.stderr.write(`Unsupported card kind: ${kind}. Must be one of: ${VALID_SESSION_CARD_KINDS.join(", ")}\n`);
-    return 1;
-  }
 
   const config = loadValidatedConfigForSendCommand();
   if (!config) {
