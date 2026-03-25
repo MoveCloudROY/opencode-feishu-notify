@@ -75,7 +75,7 @@ Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 | `BRIDGE_FEISHU_APP_SECRET` | `start` 必填 | — | 飞书应用 App Secret |
 | `BRIDGE_FEISHU_OPEN_ID` | 可选 | — | 飞书用户 open_id 默认值（send 类命令可省略 --open-id） |
 
-Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`send-session-start`、`send-session-status`、`send-session-card`、`simulate-session-reply`、`simulate-session-authorization`）。其中 `send-session-card` 支持 `--wait`，可在发卡后阻塞等待用户在飞书卡片上点击 `approve/reject`（30 秒超时）。详见 [Bridge CLI 文档](docs/features/bridge-cli.md)。
+Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`send-session-start`、`send-session-status`、`send-session-card`、`simulate-session-reply`、`simulate-session-authorization`）。其中 `send-session-card` 支持 `--kind authorization`（授权卡片）、`--kind single_selection`（单选卡片）和 `--kind multi_selection`（多选卡片）三种模式。选择类卡片通过 `--option label:name:description[:recommended]`（可重复）定义选项，加 `--wait` 可阻塞等待用户在飞书卡片上提交结果（30 秒超时），加 `--output json` 可获得结构化 JSON 输出。详见 [Bridge CLI 文档](docs/features/bridge-cli.md)。
 
 ### Step 3: 安装和配置 Plugin
 

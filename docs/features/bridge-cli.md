@@ -80,10 +80,15 @@ opencode-bridge send-session-status \
 
 ### `opencode-bridge send-session-card`
 
-向飞书发送会话作用域的授权卡片。需要飞书凭据环境变量（与 `start` 相同）。
+向飞书发送会话作用域的卡片。需要飞书凭据环境变量（与 `start` 相同）。
+
+支持三种卡片类型（`--kind`）：
+
+---
+
+#### `--kind authorization`（授权卡片）
 
 **必填参数：**
-- `--kind <kind>` — 卡片类型，目前仅支持 `authorization`
 - `--session-id <id>` — 测试会话 ID
 - `--required-operation <text>` — 需要用户执行的操作描述文本
 
@@ -125,6 +130,83 @@ opencode-bridge send-session-card \
 
 > **卡片按钮 action 映射：** 授权卡片的按钮回调值为 `accept_once`（本次接受）、`accept_always`（永久接受）、`reject`（拒绝）。
 > `--wait` 会将 `accept_once` 和 `accept_always` 均映射为 `approve` 输出。
+
+---
+
+#### `--kind single_selection`（单选卡片）
+
+向飞书发送带有命名选项的单选卡片，用户点击一个选项后 CLI 返回结果。每张卡片还包含一个自定义文本输入框，用户可提交自定义方案。
+
+**必填参数：**
+- `--session-id <id>` — 测试会话 ID
+- `--title <text>` — 卡片标题
+- `--prompt <text>` — 卡片副标题（提示文本）
+- `--option <label>:<name>:<description>[:<recommended>]` — 选项（可重复，至少一个）
+
+**可选参数：**
+- `--open-id <id>` — 飞书用户 open_id（覆盖 `BRIDGE_FEISHU_OPEN_ID` 环境变量）
+- `--task-id <id>` — 关联的任务 ID
+- `--wait` — 发送卡片后阻塞等待用户提交选择（最多 30 秒）
+- `--output json` — 以 JSON 格式输出结果（仅与 `--wait` 一起使用）
+
+**选项格式：**
+- `label` — 短标识符，如 `A`、`B`、`C`
+- `name` — 方案名称，如 `基础规划方案`
+- `description` — 方案描述，如 `适合入门级项目`
+- `recommended`（可选）— 非空值时标记为推荐选项（按钮显示为高亮样式）
+
+```bash
+opencode-bridge send-session-card \
+  --kind single_selection \
+  --session-id sess-001 \
+  --title "选择规划方案" \
+  --prompt "请选择适合的规划方案" \
+  --option "A:基础规划方案:适合入门级项目:recommended" \
+  --option "B:进阶规划方案:适合中等复杂度项目" \
+  --option "C:高级规划方案:适合大型复杂项目" \
+  --open-id ou_xxx \
+  --wait
+```
+
+当使用 `--wait` 时（默认文本输出）：
+```
+Selection result for session sess-001: A（基础规划方案）
+```
+
+当使用 `--wait --output json` 时：
+```json
+{"sessionId":"sess-001","selections":[{"label":"A","name":"基础规划方案","description":"适合入门级项目"}]}
+```
+
+用户提交自定义文案时（`label=custom`）：
+```json
+{"sessionId":"sess-001","selections":[{"label":"custom","name":"custom","description":"用户输入的内容"}]}
+```
+
+---
+
+#### `--kind multi_selection`（多选卡片）
+
+与 `single_selection` 相同，但用户可点击多个选项，再点击「确认提交」按钮后 CLI 才返回结果。
+
+**必填参数与可选参数同 `single_selection`。**
+
+```bash
+opencode-bridge send-session-card \
+  --kind multi_selection \
+  --session-id sess-001 \
+  --title "选择规划方案" \
+  --prompt "可多选，选完后点击确认提交" \
+  --option "A:基础规划方案:适合入门级项目" \
+  --option "B:进阶规划方案:适合中等复杂度项目" \
+  --open-id ou_xxx \
+  --wait
+```
+
+当使用 `--wait` 且用户选择 A 和 B 后确认时：
+```
+Selection result for session sess-001: A（基础规划方案）,B（进阶规划方案）
+```
 ### `opencode-bridge simulate-session-reply`
 
 离线模拟入站飞书回复，直接写入 SQLite，无需真实飞书连接。
@@ -164,13 +246,17 @@ Commands:
   start                           Start the bridge server (optional: --debug-callbacks)
   send-session-start              Send a session start notification to Feishu
   send-session-status             Send a session status update to Feishu
-  send-session-card               Send a session-scoped authorization card to Feishu
+  send-session-card               Send a session-scoped card (--kind authorization|single_selection|multi_selection)
   simulate-session-reply          Simulate an inbound reply for a test session (offline)
   simulate-session-authorization  Simulate an authorization decision for a test session (offline)
 
 Options:
   --help               Show this help message
   --debug-callbacks    Print raw inbound long-connection envelopes to stdout (start only)
+  --title              Card title (selection cards only)
+  --prompt             Card prompt text (selection cards only)
+  --option             Option in format label:name:description[:recommended] (repeatable, selection cards only)
+  --output             Output format: json (selection cards with --wait only)
 
 Config (environment variables):
   BRIDGE_PLUGIN_SHARED_SECRET           Required. Minimum 16 characters.
