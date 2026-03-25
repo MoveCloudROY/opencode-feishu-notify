@@ -1,81 +1,86 @@
+import { WSClient } from "@larksuiteoapi/node-sdk";
+
 import type { BridgeFeishuConfig } from "../../config/schema.js";
-import type { LongConnectionInboundEnvelope, LongConnectionInboundHandler, LongConnectionRuntime } from "./runtime.js";
-import { createRequire } from "node:module";
-
-type WebSocketLike = {
-  onopen: (() => void) | null;
-  onmessage: ((event: { data?: unknown }) => void) | null;
-  onclose: (() => void) | null;
-  onerror: (() => void) | null;
-  close: () => void;
-};
-
-type WebSocketFactory = (url: string) => WebSocketLike;
+import type { LongConnectionAckResponse, LongConnectionInboundEnvelope, LongConnectionInboundHandler, LongConnectionRuntime } from "./runtime.js";
 
 const noopHandler: LongConnectionInboundHandler = async () => {};
-const reconnectDelayMs = 5000;
-const maxReconnectAttempts = 5;
 const signature = "feishu-long-connection";
+const debugRuntime = process.env["FEISHU_RUNTIME_DEBUG"] === "1";
 
-const buildLongConnectionUrl = (config: BridgeFeishuConfig): string => {
-  const query = new URLSearchParams({
-    app_id: config.BRIDGE_FEISHU_APP_ID,
-    app_secret: config.BRIDGE_FEISHU_APP_SECRET
-  });
-  return `wss://open.feishu.cn/open-apis/ws/v1?${query.toString()}`;
+const MESSAGE_TYPE_EVENT = "event";
+const MESSAGE_TYPE_CARD = "card";
+const HEADER_KEY_TYPE = "type";
+const HEADER_KEY_MESSAGE_ID = "message_id";
+const HEADER_KEY_SUM = "sum";
+const HEADER_KEY_SEQ = "seq";
+const HEADER_KEY_TRACE_ID = "trace_id";
+const HEADER_KEY_BIZ_RT = "biz_rt";
+
+type WsHeader = {
+  key: string;
+  value: string;
 };
 
-const resolveWebSocketFactory = (): WebSocketFactory => {
-  const nativeWebSocketCtor = (globalThis as { WebSocket?: new (url: string) => WebSocketLike }).WebSocket;
-
-  if (nativeWebSocketCtor) {
-    return (url) => new nativeWebSocketCtor(url);
-  }
-
-  try {
-    const require = createRequire(import.meta.url);
-    const wsModule = require("ws") as
-      | { WebSocket?: new (url: string) => WebSocketLike }
-      | (new (url: string) => WebSocketLike);
-    const wsWebSocketCtor = typeof wsModule === "function" ? wsModule : wsModule.WebSocket;
-
-    if (!wsWebSocketCtor) {
-      throw new Error("WebSocket runtime is unavailable for Feishu long connection. Install the 'ws' package.");
-    }
-
-    return (url) => new wsWebSocketCtor(url);
-  } catch {
-    throw new Error("WebSocket runtime is unavailable for Feishu long connection. Install the 'ws' package.");
-  }
+type WsFrame = {
+  headers: WsHeader[];
+  service: number;
+  method: number;
+  SeqID: number;
+  LogID: number;
+  payload?: Uint8Array;
 };
 
-const tryParsePayload = (data: unknown): Record<string, unknown> | null => {
-  if (typeof data === "string") {
-    try {
-      const parsed = JSON.parse(data);
-      return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
+type WsMessagePart = {
+  message_id: string;
+  sum: number;
+  seq: number;
+  trace_id: string;
+  data?: Uint8Array;
 };
 
-const pickIngressId = (payload: Record<string, unknown>, sequence: number): string => {
+type WsDataCache = {
+  mergeData: (part: WsMessagePart) => unknown | null;
+};
+
+type WsClientInternals = {
+  reConnect: (isStart?: boolean) => Promise<void>;
+  handleEventData: (frame: WsFrame) => Promise<void>;
+  dataCache: WsDataCache;
+  sendMessage: (frame: WsFrame) => void;
+  close: (params: { force: boolean }) => void;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  return typeof value === "object" && value !== null;
+};
+
+const headersToMap = (headers: WsHeader[]): Map<string, string> => {
+  const mapped = new Map<string, string>();
+  for (const header of headers) {
+    mapped.set(header.key, header.value);
+  }
+
+  return mapped;
+};
+
+const pickIngressId = (payload: unknown, sequence: number): string => {
+  if (!isRecord(payload)) {
+    return `feishu-ingress-${Date.now()}-${sequence}`;
+  }
+
   const header = payload.header;
-  if (typeof header === "object" && header !== null) {
-    const eventId = (header as { event_id?: unknown }).event_id;
+  if (isRecord(header)) {
+    const eventId = header.event_id;
     if (typeof eventId === "string" && eventId.length > 0) {
       return eventId;
     }
   }
 
   const event = payload.event;
-  if (typeof event === "object" && event !== null) {
-    const message = (event as { message?: unknown }).message;
-    if (typeof message === "object" && message !== null) {
-      const messageId = (message as { message_id?: unknown }).message_id;
+  if (isRecord(event)) {
+    const message = event.message;
+    if (isRecord(message)) {
+      const messageId = message.message_id;
       if (typeof messageId === "string" && messageId.length > 0) {
         return messageId;
       }
@@ -85,117 +90,124 @@ const pickIngressId = (payload: Record<string, unknown>, sequence: number): stri
   return `feishu-ingress-${Date.now()}-${sequence}`;
 };
 
+const parsePositiveNumber = (raw: string | undefined): number | null => {
+  if (!raw) {
+    return null;
+  }
+
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return null;
+  }
+
+  return parsed;
+};
+
 class FeishuLongConnectionRuntime implements LongConnectionRuntime {
-  private readonly socketFactory: WebSocketFactory;
-  private readonly url: string;
+  private readonly config: BridgeFeishuConfig;
   private handler: LongConnectionInboundHandler = noopHandler;
-  private running = false;
-  private socket: WebSocketLike | null = null;
-  private reconnectAttempts = 0;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private wsClient: WsClientInternals | null = null;
   private ingressSequence = 0;
 
-  public constructor(config: BridgeFeishuConfig, socketFactory: WebSocketFactory = resolveWebSocketFactory()) {
-    this.url = buildLongConnectionUrl(config);
-    this.socketFactory = socketFactory;
+  public constructor(config: BridgeFeishuConfig) {
+    this.config = config;
   }
 
   public setInboundHandler(handler: LongConnectionInboundHandler): void {
     this.handler = handler;
   }
 
-  public start(): Promise<void> {
-    if (this.running) {
-      return Promise.resolve();
+  public async start(): Promise<void> {
+    if (this.wsClient) {
+      return;
     }
 
-    this.running = true;
-    this.reconnectAttempts = 0;
-    return new Promise<void>((resolve) => {
-      this.connect(resolve);
+    const raw = new WSClient({
+      appId: this.config.BRIDGE_FEISHU_APP_ID,
+      appSecret: this.config.BRIDGE_FEISHU_APP_SECRET
     });
+    const client: WsClientInternals = raw as unknown as WsClientInternals;
+
+    client.handleEventData = this.createInboundFrameHandler(client);
+    this.wsClient = client;
+
+    try {
+      await client.reConnect(true);
+    } catch (error) {
+      this.wsClient = null;
+      throw error;
+    }
   }
 
   public async stop(): Promise<void> {
-    this.running = false;
-    this.clearReconnectTimer();
-    this.detachAndCloseSocket();
+    this.wsClient?.close({ force: true });
+    this.wsClient = null;
   }
 
-  private connect(onOpen?: () => void): void {
-    if (!this.running) {
-      return;
-    }
-
-    this.detachAndCloseSocket();
-    const socket = this.socketFactory(this.url);
-    this.socket = socket;
-
-    socket.onopen = () => {
-      this.reconnectAttempts = 0;
-      this.clearReconnectTimer();
-      onOpen?.();
-    };
-
-    socket.onmessage = (event) => {
-      const payload = tryParsePayload(event.data);
-      if (!payload) {
+  private createInboundFrameHandler(client: WsClientInternals): (frame: WsFrame) => Promise<void> {
+    return async (frame) => {
+      const headers = headersToMap(frame.headers);
+      const messageType = headers.get(HEADER_KEY_TYPE);
+      if (debugRuntime) { process.stderr.write(`[feishu-runtime] inbound frame: type=${messageType ?? '(none)'} method=${frame.method}\n`); }
+      if (messageType !== MESSAGE_TYPE_EVENT && messageType !== MESSAGE_TYPE_CARD) {
         return;
       }
 
+      const messageId = headers.get(HEADER_KEY_MESSAGE_ID);
+      const traceId = headers.get(HEADER_KEY_TRACE_ID);
+      const sum = parsePositiveNumber(headers.get(HEADER_KEY_SUM));
+      const seq = parsePositiveNumber(headers.get(HEADER_KEY_SEQ));
+      if (!messageId || !traceId || sum === null || seq === null) {
+        return;
+      }
+
+      const mergedPayload = client.dataCache.mergeData({
+        message_id: messageId,
+        sum,
+        seq,
+        trace_id: traceId,
+        data: frame.payload
+      });
+      if (mergedPayload === null) {
+        return;
+      }
+      if (debugRuntime) { process.stderr.write(`[feishu-runtime] merged payload: ${JSON.stringify(mergedPayload, null, 2)}\n`); }
+
+      const receivedAt = new Date().toISOString();
       const envelope: LongConnectionInboundEnvelope = {
-        ingressId: pickIngressId(payload, ++this.ingressSequence),
-        receivedAt: new Date().toISOString(),
+        ingressId: pickIngressId(mergedPayload, ++this.ingressSequence),
+        receivedAt,
         signature,
-        payload,
+        payload: mergedPayload,
         ack: () => {}
       };
 
-      void this.handler(envelope).catch(() => {});
+      const startedAt = Date.now();
+      let responseCode = 200;
+      let ackResponse: LongConnectionAckResponse | void;
+      try {
+        ackResponse = await this.handler(envelope);
+      } catch {
+        responseCode = 500;
+      }
+
+      const ackBody: Record<string, unknown> = { code: responseCode };
+      if (ackResponse?.data !== undefined) {
+        ackBody.data = Buffer.from(JSON.stringify(ackResponse.data)).toString("base64");
+      }
+      const ackPayload = new TextEncoder().encode(JSON.stringify(ackBody));
+      client.sendMessage({
+        ...frame,
+        headers: [
+          ...frame.headers,
+          {
+            key: HEADER_KEY_BIZ_RT,
+            value: String(Math.max(0, Date.now() - startedAt))
+          }
+        ],
+        payload: ackPayload
+      });
     };
-
-    const onDisconnect = () => {
-      this.scheduleReconnect();
-    };
-
-    socket.onclose = onDisconnect;
-    socket.onerror = onDisconnect;
-  }
-
-  private scheduleReconnect(): void {
-    if (!this.running || this.reconnectTimer !== null) {
-      return;
-    }
-
-    if (this.reconnectAttempts >= maxReconnectAttempts) {
-      return;
-    }
-
-    this.reconnectAttempts += 1;
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      this.connect();
-    }, reconnectDelayMs);
-  }
-
-  private detachAndCloseSocket(): void {
-    if (!this.socket) {
-      return;
-    }
-
-    this.socket.onopen = null;
-    this.socket.onmessage = null;
-    this.socket.onclose = null;
-    this.socket.onerror = null;
-    this.socket.close();
-    this.socket = null;
-  }
-
-  private clearReconnectTimer(): void {
-    if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
   }
 }
 

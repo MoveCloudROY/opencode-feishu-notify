@@ -6,9 +6,13 @@ export type LongConnectionInboundEnvelope = {
   ack: () => void | Promise<void>;
 };
 
+export type LongConnectionAckResponse = {
+  data?: unknown;
+};
+
 export type LongConnectionInboundHandler = (
   envelope: LongConnectionInboundEnvelope
-) => Promise<void>;
+) => Promise<LongConnectionAckResponse | void>;
 
 export type LongConnectionRuntime = {
   setInboundHandler: (handler: LongConnectionInboundHandler) => void;
