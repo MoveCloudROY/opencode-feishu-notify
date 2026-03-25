@@ -1317,3 +1317,291 @@ describe("opencode-bridge cli wiring", () => {
     stderrSpy.mockRestore();
   });
 });
+
+describe("send-session-card selection kinds", () => {
+  const collectWrites = (calls: Array<Array<unknown>>): string => calls
+    .map((call) => String(call[0] ?? ""))
+    .join("");
+
+  const setFeishuEnv = () => {
+    process.env = {
+      BRIDGE_PLUGIN_SHARED_SECRET: "bridge-shared-secret-min-16",
+      BRIDGE_SQLITE_PATH: ":memory:",
+      BRIDGE_FEISHU_APP_ID: "app-id",
+      BRIDGE_FEISHU_APP_SECRET: "app-secret",
+      BRIDGE_FEISHU_OPEN_ID: "ou_test",
+    };
+  };
+
+  it("requires --title for single_selection", async () => {
+    setFeishuEnv();
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const result = await runCli([
+      "send-session-card", "--kind", "single_selection",
+      "--session-id", "s1",
+      "--option", "A:基础方案:描述",
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+    expect(result).toBe(1);
+    expect(stderr).toContain("--title");
+    stderrSpy.mockRestore();
+  });
+
+  it("requires --prompt for single_selection", async () => {
+    setFeishuEnv();
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const result = await runCli([
+      "send-session-card", "--kind", "single_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--option", "A:基础方案:描述",
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+    expect(result).toBe(1);
+    expect(stderr).toContain("--prompt");
+    stderrSpy.mockRestore();
+  });
+
+  it("requires at least one --option for single_selection", async () => {
+    setFeishuEnv();
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const result = await runCli([
+      "send-session-card", "--kind", "single_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--prompt", "请选择",
+    ]);
+    const stderr = collectWrites(stderrSpy.mock.calls);
+    expect(result).toBe(1);
+    expect(stderr).toContain("--option");
+    stderrSpy.mockRestore();
+  });
+
+  it("single_selection send without --wait fires card and exits 0", async () => {
+    setFeishuEnv();
+    vi.spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession: vi.fn(), getTestSession: vi.fn(() => null) } as never);
+    vi.spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } })) });
+    vi.spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSelectionCard")
+      .mockReturnValue({
+        previewText: "preview",
+        request: { receiveIdType: "open_id", receiveId: "ou_test", msgType: "interactive", content: "{}" },
+      });
+
+    const result = await runCli([
+      "send-session-card", "--kind", "single_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--prompt", "请选择",
+      "--option", "A:基础方案:描述",
+    ]);
+    expect(result).toBe(0);
+  });
+
+  it("single_selection --wait resolves with label+name on option click", async () => {
+    setFeishuEnv();
+    vi.spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession: vi.fn(), getTestSession: vi.fn(() => null) } as never);
+    vi.spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } })) });
+    vi.spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSelectionCard")
+      .mockReturnValue({
+        previewText: "preview",
+        request: { receiveIdType: "open_id", receiveId: "ou_test", msgType: "interactive", content: "{}" },
+      });
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    vi.spyOn(await import("../runtime/long-connection/feishu-runtime.js"), "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtime);
+
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const cliPromise = runCli([
+      "send-session-card", "--kind", "single_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--prompt", "请选择",
+      "--option", "A:基础规划方案:描述:recommended",
+      "--option", "B:进阶规划方案:描述",
+      "--open-id", "ou_test",
+      "--wait",
+    ]);
+
+    const envelope = {
+      ingressId: "ingress-1",
+      receivedAt: new Date().toISOString(),
+      signature: "sig",
+      payload: {
+        header: { event_type: "card.action.trigger" },
+        event: {
+          action: { value: { action: "select_option", optionLabel: "A", sessionId: "s1", openId: "ou_test" } },
+        },
+      },
+      ack: () => {},
+    };
+
+    for (let i = 0; i < 20; i++) {
+      try { await runtime.emit(envelope); break; } catch { await new Promise((r) => setTimeout(r, 1)); }
+    }
+
+    const result = await cliPromise;
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    expect(result).toBe(0);
+    expect(stdout).toContain("s1");
+    expect(stdout).toContain("A");
+    expect(stdout).toContain("基础规划方案");
+
+    stdoutSpy.mockRestore();
+  });
+
+  it("single_selection --wait --output json emits JSON to stdout", async () => {
+    setFeishuEnv();
+    vi.spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession: vi.fn(), getTestSession: vi.fn(() => null) } as never);
+    vi.spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } })) });
+    vi.spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSelectionCard")
+      .mockReturnValue({
+        previewText: "preview",
+        request: { receiveIdType: "open_id", receiveId: "ou_test", msgType: "interactive", content: "{}" },
+      });
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    vi.spyOn(await import("../runtime/long-connection/feishu-runtime.js"), "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtime);
+
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const cliPromise = runCli([
+      "send-session-card", "--kind", "single_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--prompt", "请选择",
+      "--option", "A:基础规划方案:描述",
+      "--open-id", "ou_test",
+      "--wait",
+      "--output", "json",
+    ]);
+
+    const envelope = {
+      ingressId: "ingress-json",
+      receivedAt: new Date().toISOString(),
+      signature: "sig",
+      payload: {
+        header: { event_type: "card.action.trigger" },
+        event: {
+          action: { value: { action: "select_option", optionLabel: "A", sessionId: "s1", openId: "ou_test" } },
+        },
+      },
+      ack: () => {},
+    };
+
+    for (let i = 0; i < 20; i++) {
+      try { await runtime.emit(envelope); break; } catch { await new Promise((r) => setTimeout(r, 1)); }
+    }
+
+    const result = await cliPromise;
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    expect(result).toBe(0);
+    const json = JSON.parse(stdout);
+    expect(json.sessionId).toBe("s1");
+    expect(json.selections[0].label).toBe("A");
+    expect(json.selections[0].name).toBe("基础规划方案");
+
+    stdoutSpy.mockRestore();
+  });
+
+  it("multi_selection --wait resolves with comma-separated labels after confirm", async () => {
+    setFeishuEnv();
+    vi.spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession: vi.fn(), getTestSession: vi.fn(() => null) } as never);
+    vi.spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } })) });
+    vi.spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSelectionCard")
+      .mockReturnValue({
+        previewText: "preview",
+        request: { receiveIdType: "open_id", receiveId: "ou_test", msgType: "interactive", content: "{}" },
+      });
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    vi.spyOn(await import("../runtime/long-connection/feishu-runtime.js"), "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtime);
+
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    const cliPromise = runCli([
+      "send-session-card", "--kind", "multi_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--prompt", "请选择",
+      "--option", "A:基础规划方案:描述",
+      "--option", "B:进阶规划方案:描述",
+      "--open-id", "ou_test",
+      "--wait",
+    ]);
+
+    const makeEnvelope = (action: string, optionLabel?: string) => ({
+      ingressId: `ingress-${action}-${optionLabel ?? ""}`,
+      receivedAt: new Date().toISOString(),
+      signature: "sig",
+      payload: {
+        header: { event_type: "card.action.trigger" },
+        event: {
+          action: { value: { action, ...(optionLabel && { optionLabel }), sessionId: "s1", openId: "ou_test" } },
+        },
+      },
+      ack: () => {},
+    });
+
+    for (let i = 0; i < 20; i++) {
+      try { await runtime.emit(makeEnvelope("select_option", "A")); break; } catch { await new Promise((r) => setTimeout(r, 1)); }
+    }
+    await runtime.emit(makeEnvelope("select_option", "B"));
+    await runtime.emit(makeEnvelope("confirm_selection"));
+
+    const result = await cliPromise;
+    const stdout = collectWrites(stdoutSpy.mock.calls);
+    expect(result).toBe(0);
+    expect(stdout).toContain("A");
+    expect(stdout).toContain("B");
+    expect(stdout).toContain("基础规划方案");
+    expect(stdout).toContain("进阶规划方案");
+
+    stdoutSpy.mockRestore();
+  });
+
+  it("selection --wait exits 1 on timeout", async () => {
+    setFeishuEnv();
+    vi.spyOn(await import("../db/repositories.js"), "createSqliteBridgeRepositories")
+      .mockReturnValue({ upsertTestSession: vi.fn(), getTestSession: vi.fn(() => null) } as never);
+    vi.spyOn(await import("../feishu/http-transport.js"), "createFeishuHttpTransport")
+      .mockReturnValue({ sendSingleUserMessage: vi.fn(async () => ({ ok: true as const, response: { messageId: "m1" } })) });
+    vi.spyOn(await import("../services/outbound/message-renderer.js"), "renderFeishuMessageForSelectionCard")
+      .mockReturnValue({
+        previewText: "preview",
+        request: { receiveIdType: "open_id", receiveId: "ou_test", msgType: "interactive", content: "{}" },
+      });
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    vi.spyOn(await import("../runtime/long-connection/feishu-runtime.js"), "createFeishuLongConnectionRuntime")
+      .mockReturnValue(runtime);
+
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const result = await runSendSessionCard([
+      "--kind", "single_selection",
+      "--session-id", "s1",
+      "--title", "选择方案",
+      "--prompt", "请选择",
+      "--option", "A:基础方案:描述",
+      "--open-id", "ou_test",
+      "--wait",
+    ], { waitTimeoutMs: 50 });
+
+    const stderr = collectWrites(stderrSpy.mock.calls);
+    expect(result).toBe(1);
+    expect(stderr).toContain("Timed out");
+    stderrSpy.mockRestore();
+  });
+});
