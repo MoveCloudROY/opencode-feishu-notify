@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { EXPECTED_V1_DOMAIN_EVENT_FIXTURES } from "../../../shared/src/v1/fixtures.js";
 
-import {
+  import {
   renderFeishuMessageForEvent,
   renderFeishuMessageForSessionTestMessage,
   renderFeishuMessageForSessionCard,
+  renderAuthorizationCardAckResponse,
   type SessionTestMessage,
   type SessionCardMessage
 } from "../services/outbound/message-renderer.js";
-
 const getFixtureEvent = (type: (typeof EXPECTED_V1_DOMAIN_EVENT_FIXTURES)[number]["type"]) => {
   const event = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((item) => item.type === type);
   if (!event) {
@@ -247,5 +247,63 @@ describe("renderFeishuMessageForSessionCard", () => {
     expect(() => renderFeishuMessageForSessionCard(message as SessionCardMessage)).toThrow(
       /Unsupported session card kind/
     );
+  });
+});
+
+describe("renderAuthorizationCardAckResponse", () => {
+  const baseMessage: SessionCardMessage = {
+    kind: "authorization",
+    sessionId: "s1",
+    openId: "ou_test",
+    requiredOperation: "Run npm install"
+  };
+
+  const getTagsMarkdown = (ack: ReturnType<typeof renderAuthorizationCardAckResponse>): string => {
+    const data = ack.card?.data as { body?: { elements?: unknown[] } };
+    const elements = data?.body?.elements ?? [];
+    // Last element is the markdown tags row (index 1, after column_set at index 0)
+    const tagsRow = elements[1] as { content?: string };
+    return tagsRow?.content ?? "";
+  };
+
+  it("approve_once: 本次接受 tag is blue, others are neutral", () => {
+    const markdown = getTagsMarkdown(renderAuthorizationCardAckResponse(baseMessage, "approve_once"));
+    expect(markdown).toContain("color='blue'>本次接受");
+    expect(markdown).toContain("color='neutral'>永久接受");
+    expect(markdown).toContain("color='neutral'>拒绝");
+  });
+
+  it("approve_always: 永久接受 tag is blue, others are neutral", () => {
+    const markdown = getTagsMarkdown(renderAuthorizationCardAckResponse(baseMessage, "approve_always"));
+    expect(markdown).toContain("color='neutral'>本次接受");
+    expect(markdown).toContain("color='blue'>永久接受");
+    expect(markdown).toContain("color='neutral'>拒绝");
+  });
+
+  it("reject: 拒绝 tag is red, others are neutral", () => {
+    const markdown = getTagsMarkdown(renderAuthorizationCardAckResponse(baseMessage, "reject"));
+    expect(markdown).toContain("color='neutral'>本次接受");
+    expect(markdown).toContain("color='neutral'>永久接受");
+    expect(markdown).toContain("color='red'>拒绝");
+  });
+
+  it("approve_once: header is green with check icon", () => {
+    const ack = renderAuthorizationCardAckResponse(baseMessage, "approve_once");
+    const data = ack.card?.data as { header?: { template?: string; icon?: { token?: string } } };
+    expect(data.header?.template).toBe("green");
+    expect(data.header?.icon?.token).toBe("check-colorful");
+  });
+
+  it("reject: header is red with close icon", () => {
+    const ack = renderAuthorizationCardAckResponse(baseMessage, "reject");
+    const data = ack.card?.data as { header?: { template?: string; icon?: { token?: string } } };
+    expect(data.header?.template).toBe("red");
+    expect(data.header?.icon?.token).toBe("close-colorful");
+  });
+
+  it("toast content reflects decision", () => {
+    expect(renderAuthorizationCardAckResponse(baseMessage, "approve_once").toast?.content).toBe("已接受");
+    expect(renderAuthorizationCardAckResponse(baseMessage, "approve_always").toast?.content).toBe("已接受");
+    expect(renderAuthorizationCardAckResponse(baseMessage, "reject").toast?.content).toBe("已拒绝");
   });
 });

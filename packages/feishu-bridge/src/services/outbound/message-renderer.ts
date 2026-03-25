@@ -272,6 +272,81 @@ const renderSessionCardAuthorizationCardContent = (message: SessionCardMessage):
   });
 };
 
+export type CardActionAckResponse = {
+  toast?: { type: string; content: string; i18n?: Record<string, string> };
+  card?: { type: "raw"; data: unknown };
+};
+
+export const renderAuthorizationCardAckResponse = (
+  message: SessionCardMessage,
+  decision: "approve_once" | "approve_always" | "reject"
+): CardActionAckResponse => {
+  const isApproved = decision !== "reject";
+  const toastContent = isApproved ? "已接受" : "已拒绝";
+  const toastType = isApproved ? "success" : "info";
+
+  // Build text_tag colors: clicked button keeps its color, others go neutral.
+  const acceptOnceColor = decision === "approve_once" ? "blue" : "neutral";
+  const acceptAlwaysColor = decision === "approve_always" ? "blue" : "neutral";
+  const rejectColor = decision === "reject" ? "red" : "neutral";
+
+  const tagsMarkdown =
+    `<text_tag color='${acceptOnceColor}'>本次接受</text_tag>  ` +
+    `<text_tag color='${acceptAlwaysColor}'>永久接受</text_tag>  ` +
+    `<text_tag color='${rejectColor}'>拒绝</text_tag>`;
+
+  return {
+    toast: {
+      type: toastType,
+      content: toastContent,
+      i18n: { zh_cn: toastContent }
+    },
+    card: {
+      type: "raw",
+      data: {
+        schema: "2.0",
+        config: { update_multi: true },
+        header: {
+          template: isApproved ? "green" : "red",
+          icon: { tag: "standard_icon", token: isApproved ? "check-colorful" : "close-colorful" },
+          title: { tag: "plain_text", content: `Session:${message.sessionId}` }
+        },
+        body: {
+          direction: "vertical",
+          padding: "12px 12px 12px 12px",
+          elements: [
+            {
+              tag: "column_set",
+              flex_mode: "none",
+              horizontal_spacing: "8px",
+              horizontal_align: "left",
+              columns: [
+                {
+                  tag: "column",
+                  elements: [
+                    {
+                      tag: "markdown",
+                      content: message.requiredOperation,
+                      text_align: "left",
+                      text_size: "normal"
+                    }
+                  ],
+                  width: "weighted",
+                  weight: 1
+                }
+              ]
+            },
+            {
+              tag: "markdown",
+              content: tagsMarkdown
+            }
+          ]
+        }
+      }
+    }
+  };
+};
+
 const isSupportedEvent = (
   event: V1DomainEvent
 ): event is V1DomainEvent & {
