@@ -2,13 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import { EXPECTED_V1_DOMAIN_EVENT_FIXTURES } from "../../../shared/src/v1/fixtures.js";
 
-  import {
+import {
   renderFeishuMessageForEvent,
   renderFeishuMessageForSessionTestMessage,
   renderFeishuMessageForSessionCard,
   renderAuthorizationCardAckResponse,
+  renderFeishuMessageForSelectionCard,
+  renderSelectionCardAckResponse,
+  formatSelectionResultAsText,
+  formatSelectionResultAsJson,
   type SessionTestMessage,
-  type SessionCardMessage
+  type SessionCardMessage,
+  type SelectionOption,
+  type SessionSelectionCardMessage,
+  type SelectionResult,
 } from "../services/outbound/message-renderer.js";
 const getFixtureEvent = (type: (typeof EXPECTED_V1_DOMAIN_EVENT_FIXTURES)[number]["type"]) => {
   const event = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((item) => item.type === type);
@@ -305,5 +312,216 @@ describe("renderAuthorizationCardAckResponse", () => {
     expect(renderAuthorizationCardAckResponse(baseMessage, "approve_once").toast?.content).toBe("已接受");
     expect(renderAuthorizationCardAckResponse(baseMessage, "approve_always").toast?.content).toBe("已接受");
     expect(renderAuthorizationCardAckResponse(baseMessage, "reject").toast?.content).toBe("已拒绝");
+  });
+});
+
+type ButtonLike = {
+  type?: string;
+  behaviors?: Array<{ value?: Record<string, unknown> }>;
+};
+
+// Recursively extract all elements with tag="button" from a card object
+function extractButtonsFromCard(obj: unknown): ButtonLike[] {
+  if (!obj || typeof obj !== "object") return [];
+  if (Array.isArray(obj)) return obj.flatMap(extractButtonsFromCard);
+  const record = obj as Record<string, unknown>;
+  if (record["tag"] === "button") return [record as ButtonLike];
+  return Object.values(record).flatMap(extractButtonsFromCard);
+}
+
+describe("renderFeishuMessageForSelectionCard", () => {
+  const baseOptions: SelectionOption[] = [
+    { label: "A", name: "基础规划方案", description: "适合入门级项目", recommended: true },
+    { label: "B", name: "进阶规划方案", description: "适合中等复杂度项目" },
+    { label: "C", name: "高级规划方案", description: "适合大型复杂项目" },
+  ];
+
+  const baseMessage: SessionSelectionCardMessage = {
+    kind: "single_selection",
+    sessionId: "s1",
+    openId: "ou_test",
+    title: "规划方案选择",
+    prompt: "请选择合适的规划方案",
+    options: baseOptions,
+  };
+
+  it("returns interactive msgType with open_id receiveIdType", () => {
+    const rendered = renderFeishuMessageForSelectionCard(baseMessage);
+    expect(rendered.request.msgType).toBe("interactive");
+    expect(rendered.request.receiveIdType).toBe("open_id");
+    expect(rendered.request.receiveId).toBe("ou_test");
+  });
+
+  it("card header contains title and is blue", () => {
+    const rendered = renderFeishuMessageForSelectionCard(baseMessage);
+    const card = JSON.parse(rendered.request.content);
+    expect(card.schema).toBe("2.0");
+    expect(card.header.template).toBe("blue");
+    expect(card.header.title.content).toContain("s1");
+  });
+
+  it("card body contains one button per option with select_option action", () => {
+    const rendered = renderFeishuMessageForSelectionCard(baseMessage);
+    const cardStr = rendered.request.content;
+    expect(cardStr).toContain('"action":"select_option"');
+    const matchCount = (cardStr.match(/"action":"select_option"/g) ?? []).length;
+    expect(matchCount).toBe(3);
+  });
+
+  it("recommended option button has primary_filled type", () => {
+    const rendered = renderFeishuMessageForSelectionCard(baseMessage);
+    const card = JSON.parse(rendered.request.content);
+    const allButtons = extractButtonsFromCard(card);
+    const buttonA = allButtons.find((b: ButtonLike) => b?.behaviors?.[0]?.value?.["optionLabel"] === "A");
+    expect(buttonA?.type).toBe("primary_filled");
+  });
+
+  it("non-recommended option button has default type", () => {
+    const rendered = renderFeishuMessageForSelectionCard(baseMessage);
+    const card = JSON.parse(rendered.request.content);
+    const allButtons = extractButtonsFromCard(card);
+    const buttonB = allButtons.find((b: ButtonLike) => b?.behaviors?.[0]?.value?.["optionLabel"] === "B");
+    expect(buttonB?.type).toBe("default");
+  });
+
+  it("option button callback value includes sessionId, openId, and optionLabel", () => {
+    const rendered = renderFeishuMessageForSelectionCard(baseMessage);
+    const card = JSON.parse(rendered.request.content);
+    const allButtons = extractButtonsFromCard(card);
+    const buttonA = allButtons.find((b: ButtonLike) => b?.behaviors?.[0]?.value?.["optionLabel"] === "A");
+    const val = buttonA?.behaviors?.[0]?.value;
+    expect(val?.["sessionId"]).toBe("s1");
+    expect(val?.["openId"]).toBe("ou_test");
+    expect(val?.["optionLabel"]).toBe("A");
+  });
+
+  it("card body contains a form with custom input and submit_custom callback", () => {
+    const cardStr = renderFeishuMessageForSelectionCard(baseMessage).request.content;
+    expect(cardStr).toContain('"submit_custom"');
+    expect(cardStr).toContain('"custom_answer"');
+  });
+
+  it("multi_selection card contains confirm_selection callback", () => {
+    const msg: SessionSelectionCardMessage = { ...baseMessage, kind: "multi_selection" };
+    const cardStr = renderFeishuMessageForSelectionCard(msg).request.content;
+    expect(cardStr).toContain('"confirm_selection"');
+  });
+
+  it("single_selection card does NOT contain confirm_selection callback", () => {
+    const cardStr = renderFeishuMessageForSelectionCard(baseMessage).request.content;
+    expect(cardStr).not.toContain('"confirm_selection"');
+  });
+});
+
+describe("renderSelectionCardAckResponse", () => {
+  const baseOptions: SelectionOption[] = [
+    { label: "A", name: "基础规划方案", description: "适合入门级项目", recommended: true },
+    { label: "B", name: "进阶规划方案", description: "适合中等复杂度项目" },
+  ];
+
+  const baseMessage: SessionSelectionCardMessage = {
+    kind: "single_selection",
+    sessionId: "s1",
+    openId: "ou_test",
+    title: "规划方案选择",
+    prompt: "请选择",
+    options: baseOptions,
+  };
+
+  const getAckCardStr = (selections: string[], custom?: string) =>
+    JSON.stringify(renderSelectionCardAckResponse(baseMessage, selections, custom).card?.data);
+
+  it("selected option tag is blue, unselected is neutral", () => {
+    const cardStr = getAckCardStr(["A"]);
+    expect(cardStr).toContain("color='blue'");
+    expect(cardStr).toContain("color='neutral'");
+  });
+
+  it("selected option tag content contains option name", () => {
+    const cardStr = getAckCardStr(["A"]);
+    expect(cardStr).toContain("基础规划方案");
+  });
+
+  it("multiple selections: both selected options are blue", () => {
+    const cardStr = getAckCardStr(["A", "B"]);
+    const blueCount = (cardStr.match(/color='blue'/g) ?? []).length;
+    expect(blueCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("custom submission: shows custom tag in blue", () => {
+    const cardStr = getAckCardStr([], "用户输入的内容");
+    expect(cardStr).toContain("color='blue'");
+    expect(cardStr).toContain("用户输入的内容");
+  });
+
+  it("header is green after selection", () => {
+    const ack = renderSelectionCardAckResponse(baseMessage, ["A"]);
+    const data = ack.card?.data as { header?: { template?: string } };
+    expect(data.header?.template).toBe("green");
+  });
+
+  it("toast content is shown", () => {
+    const ack = renderSelectionCardAckResponse(baseMessage, ["A"]);
+    expect(ack.toast?.content).toBeTruthy();
+  });
+});
+
+describe("formatSelectionResult", () => {
+  it("formatSelectionResultAsText: single selection", () => {
+    const result: SelectionResult = {
+      sessionId: "s1",
+      selections: [{ label: "A", name: "基础规划方案", description: "适合入门级项目" }],
+    };
+    const text = formatSelectionResultAsText(result);
+    expect(text).toContain("s1");
+    expect(text).toContain("A");
+    expect(text).toContain("基础规划方案");
+  });
+
+  it("formatSelectionResultAsText: multi selection comma separated", () => {
+    const result: SelectionResult = {
+      sessionId: "s1",
+      selections: [
+        { label: "A", name: "基础规划方案", description: "适合入门级项目" },
+        { label: "C", name: "高级规划方案", description: "适合大型复杂项目" },
+      ],
+    };
+    const text = formatSelectionResultAsText(result);
+    expect(text).toContain("A（基础规划方案）");
+    expect(text).toContain("C（高级规划方案）");
+    expect(text).toContain(",");
+  });
+
+  it("formatSelectionResultAsText: custom input", () => {
+    const result: SelectionResult = {
+      sessionId: "s1",
+      selections: [{ label: "custom", name: "custom", description: "用户输入的内容" }],
+    };
+    const text = formatSelectionResultAsText(result);
+    expect(text).toContain("custom");
+    expect(text).toContain("用户输入的内容");
+  });
+
+  it("formatSelectionResultAsJson: returns valid JSON with sessionId and selections array", () => {
+    const result: SelectionResult = {
+      sessionId: "s1",
+      selections: [{ label: "A", name: "基础规划方案", description: "适合入门级项目" }],
+    };
+    const json = JSON.parse(formatSelectionResultAsJson(result));
+    expect(json.sessionId).toBe("s1");
+    expect(json.selections).toHaveLength(1);
+    expect(json.selections[0].label).toBe("A");
+    expect(json.selections[0].name).toBe("基础规划方案");
+    expect(json.selections[0].description).toBe("适合入门级项目");
+  });
+
+  it("formatSelectionResultAsJson: custom input has label=custom", () => {
+    const result: SelectionResult = {
+      sessionId: "s1",
+      selections: [{ label: "custom", name: "custom", description: "用户输入的内容" }],
+    };
+    const json = JSON.parse(formatSelectionResultAsJson(result));
+    expect(json.selections[0].label).toBe("custom");
+    expect(json.selections[0].description).toBe("用户输入的内容");
   });
 });

@@ -277,6 +277,32 @@ export type CardActionAckResponse = {
   card?: { type: "raw"; data: unknown };
 };
 
+export type SelectionOption = {
+  label: string;       // "A", "B", "C"
+  name: string;        // "基础规划方案"
+  description: string; // "适合入门级项目"
+  recommended?: boolean;
+};
+
+export type SessionSelectionCardMessage = {
+  kind: "single_selection" | "multi_selection";
+  sessionId: string;
+  openId: string;
+  taskId?: string;
+  title: string;
+  prompt: string;
+  options: SelectionOption[];
+};
+
+export type SelectionResult = {
+  sessionId: string;
+  selections: Array<{
+    label: string;
+    name: string;
+    description: string;
+  }>;
+};
+
 export const renderAuthorizationCardAckResponse = (
   message: SessionCardMessage,
   decision: "approve_once" | "approve_always" | "reject"
