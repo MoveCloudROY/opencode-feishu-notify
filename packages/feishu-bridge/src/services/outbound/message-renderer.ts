@@ -506,3 +506,245 @@ export const renderFeishuMessageForSessionCard = (
   const _exhaustive: never = message.kind;
   throw new Error(`Unsupported session card kind: ${_exhaustive}`);
 };
+
+const renderSelectionCardContent = (message: SessionSelectionCardMessage, currentSelections?: Set<string>): string => {
+  const callbackBase = {
+    sessionId: message.sessionId,
+    openId: message.openId,
+    ...(message.taskId && { taskId: message.taskId }),
+  };
+
+  const isMulti = message.kind === "multi_selection";
+
+  const optionElements = message.options.flatMap((opt) => {
+    const isSelected = currentSelections?.has(opt.label) ?? false;
+    const recommendedSuffix = opt.recommended ? " （推荐⭐）" : "";
+    return [
+      {
+        tag: "markdown",
+        content: `- **${opt.label}**${recommendedSuffix}：${opt.name}`,
+        text_align: "left",
+        text_size: "normal_v2",
+      },
+      {
+        tag: "div",
+        text: {
+          tag: "plain_text",
+          content: opt.description,
+          text_size: "notation",
+          text_color: "grey",
+        },
+        icon: { tag: "standard_icon", token: "emoji_outlined", color: "light_grey" },
+        margin: "0px 0px 0px 20px",
+      },
+      {
+        tag: "button",
+        text: { tag: "plain_text", content: opt.name },
+        type: isMulti && isSelected ? "primary_filled" : (opt.recommended ? "primary_filled" : "default"),
+        width: "fill",
+        size: "medium",
+        behaviors: [{ type: "callback", value: { action: "select_option", optionLabel: opt.label, ...callbackBase } }],
+        margin: "4px 0px 4px 8px",
+      },
+    ];
+  });
+
+  const confirmButton: unknown[] = isMulti ? [
+    {
+      tag: "button",
+      text: { tag: "plain_text", content: "确认提交" },
+      type: "primary",
+      width: "fill",
+      behaviors: [{ type: "callback", value: { action: "confirm_selection", ...callbackBase } }],
+      margin: "8px 0px 4px 8px",
+    },
+  ] : [];
+
+  return JSON.stringify({
+    schema: "2.0",
+    config: { update_multi: true },
+    header: {
+      template: "blue",
+      title: { tag: "plain_text", content: `Session ${message.sessionId}` },
+      padding: "12px 8px 12px 8px",
+    },
+    body: {
+      direction: "vertical",
+      elements: [
+        {
+          tag: "column_set",
+          flex_mode: "stretch",
+          horizontal_spacing: "12px",
+          horizontal_align: "left",
+          columns: [
+            {
+              tag: "column",
+              width: "weighted",
+              weight: 1,
+              vertical_spacing: "8px",
+              elements: [
+                {
+                  tag: "markdown",
+                  content: `**<font color='blue'>🎯${message.title}</font>**`,
+                  text_align: "left",
+                  text_size: "normal_v2",
+                },
+                {
+                  tag: "div",
+                  text: {
+                    tag: "plain_text",
+                    content: message.prompt,
+                    text_size: "notation",
+                    text_color: "grey",
+                  },
+                  icon: { tag: "standard_icon", token: "emoji_outlined", color: "light_grey" },
+                },
+                {
+                  tag: "column_set",
+                  flex_mode: "stretch",
+                  horizontal_spacing: "8px",
+                  columns: [
+                    { tag: "column", width: "auto", elements: [] },
+                    {
+                      tag: "column",
+                      width: "auto",
+                      vertical_spacing: "8px",
+                      elements: [
+                        ...optionElements,
+                        ...confirmButton,
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          tag: "form",
+          elements: [
+            {
+              tag: "input",
+              placeholder: { tag: "plain_text", content: "输入自定义方案..." },
+              default_value: "",
+              width: "fill",
+              name: "custom_answer",
+            },
+            {
+              tag: "column_set",
+              horizontal_spacing: "8px",
+              columns: [
+                {
+                  tag: "column",
+                  width: "auto",
+                  elements: [
+                    {
+                      tag: "button",
+                      text: { tag: "plain_text", content: "自定义方案" },
+                      type: "default",
+                      width: "fill",
+                      behaviors: [{ type: "callback", value: { action: "submit_custom", ...callbackBase } }],
+                      form_action_type: "submit",
+                      name: "submit_custom",
+                      margin: "4px 0px 4px 0px",
+                    },
+                  ],
+                },
+              ],
+              margin: "8px 0px 0px 0px",
+            },
+          ],
+          direction: "vertical",
+          name: "custom_form",
+          padding: "12px 12px 12px 0px",
+          margin: "0px 0px 0px 12px",
+        },
+      ],
+    },
+  });
+};
+
+export const renderFeishuMessageForSelectionCard = (
+  message: SessionSelectionCardMessage,
+  currentSelections?: Set<string>
+): SessionRenderedFeishuMessage => {
+  const previewText = `Session ${message.sessionId} selection required.`;
+  return {
+    previewText,
+    request: {
+      receiveIdType: "open_id",
+      receiveId: message.openId,
+      msgType: "interactive",
+      content: renderSelectionCardContent(message, currentSelections),
+    },
+  };
+};
+
+export const renderSelectionCardAckResponse = (
+  message: SessionSelectionCardMessage,
+  selectedLabels: string[],
+  customText?: string
+): CardActionAckResponse => {
+  const selectedSet = new Set(selectedLabels);
+
+  let tagsMarkdown: string;
+  if (customText) {
+    const truncated = customText.length > 20 ? `${customText.slice(0, 20)}…` : customText;
+    tagsMarkdown = `<text_tag color='blue'>自定义：${truncated}</text_tag>`;
+    message.options.forEach((opt) => {
+      tagsMarkdown += `  <text_tag color='neutral'>${opt.name}</text_tag>`;
+    });
+  } else {
+    tagsMarkdown = message.options
+      .map((opt) => {
+        const color = selectedSet.has(opt.label) ? "blue" : "neutral";
+        return `<text_tag color='${color}'>${opt.name}</text_tag>`;
+      })
+      .join("  ");
+  }
+
+  const toastContent = "已提交选择";
+
+  return {
+    toast: { type: "success", content: toastContent, i18n: { zh_cn: toastContent } },
+    card: {
+      type: "raw",
+      data: {
+        schema: "2.0",
+        config: { update_multi: true },
+        header: {
+          template: "green",
+          icon: { tag: "standard_icon", token: "check-colorful" },
+          title: { tag: "plain_text", content: `Session ${message.sessionId}` },
+        },
+        body: {
+          direction: "vertical",
+          padding: "12px 12px 12px 12px",
+          elements: [
+            {
+              tag: "markdown",
+              content: `**<font color='blue'>🎯${message.title}</font>**`,
+              text_align: "left",
+              text_size: "normal_v2",
+            },
+            { tag: "markdown", content: tagsMarkdown },
+          ],
+        },
+      },
+    },
+  };
+};
+
+export const formatSelectionResultAsText = (result: SelectionResult): string => {
+  const parts = result.selections.map((s) => {
+    if (s.label === "custom" && s.description && s.description !== s.name) {
+      return `${s.label}\uff08${s.name}: ${s.description}\uff09`;
+    }
+    return `${s.label}\uff08${s.name}\uff09`;
+  });
+  return `Selection result for session ${result.sessionId}: ${parts.join(",")}\n`;
+};
+
+export const formatSelectionResultAsJson = (result: SelectionResult): string => {
+  return JSON.stringify(result);
+};
