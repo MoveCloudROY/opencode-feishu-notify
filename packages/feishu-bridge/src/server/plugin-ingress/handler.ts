@@ -122,6 +122,11 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
         return Response.json({ requestId: parsed.requestId, result: pollResult }, { status: 200 });
       }
 
+      if (parsed.operation.operation === "register_plugin") {
+        requestLog?.info({ event: "plugin_connected" }, "plugin ingress: plugin registered");
+        return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
+      }
+
       return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
     } catch (error) {
       if (error instanceof ZodError) {

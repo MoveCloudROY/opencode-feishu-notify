@@ -45,6 +45,10 @@ const PollResolvedReplyOperationSchema = z.object({
   nowIso: z.string().datetime().optional()
 });
 
+const RegisterPluginOperationSchema = z.object({
+  operation: z.literal("register_plugin")
+});
+
 export const PluginIngressPayloadSchema = z.object({
   requestId: z.string().min(1),
   sentAt: z.string().datetime(),
@@ -52,7 +56,8 @@ export const PluginIngressPayloadSchema = z.object({
     InboundIngressOperationSchema,
     BindingIngressOperationSchema,
     OutboundIngressOperationSchema,
-    PollResolvedReplyOperationSchema
+    PollResolvedReplyOperationSchema,
+    RegisterPluginOperationSchema
   ])
 });
 
