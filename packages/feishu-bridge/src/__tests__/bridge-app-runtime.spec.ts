@@ -5,6 +5,9 @@ import { createNodeStorageDriver } from "../db/adapters/node-adapter.js";
 import { createSqliteBridgeRepositories } from "../db/repositories.js";
 import { InMemoryLongConnectionRuntime } from "../runtime/long-connection/in-memory-runtime.js";
 
+import type { BridgeLogger } from "../logger.js";
+import { buildBridgeAppDeps } from "../cli/opencode-bridge.js";
+import { computePluginIngressSignature } from "../server/plugin-ingress/index.js";
 const createHttpHostStub = () => ({
   start: vi.fn(async () => {}),
   stop: vi.fn(async () => {}),
@@ -139,5 +142,85 @@ describe("BridgeApp runtime wiring", () => {
 
     await app.stop();
     await expect(outboundDispatch()).resolves.toBeUndefined();
+  });
+});
+
+describe("structured logging integration", () => {
+  const makeCapture = () => {
+    const all: Array<{ level: string; obj: Record<string, unknown> }> = [];
+    const makeLoggerWithBindings = (bindings: Record<string, unknown>): BridgeLogger => {
+      const makeLevel = (level: string) => (obj: Record<string, unknown> | string, msg?: string) => {
+        const record = typeof obj === "string" ? { ...bindings, msg: obj } : { ...bindings, ...obj, msg };
+        all.push({ level, obj: record });
+      };
+      return {
+        level: "debug",
+        info: makeLevel("info"),
+        warn: makeLevel("warn"),
+        debug: makeLevel("debug"),
+        error: makeLevel("error"),
+        child: (b) => makeLoggerWithBindings({ ...bindings, ...b })
+      };
+    };
+    const logger = makeLoggerWithBindings({});
+    return { logger, all };
+  };
+
+  it("emits info log when plugin ingress receives a valid upsert_binding request", async () => {
+    const { logger, all } = makeCapture();
+
+    const config = {
+      BRIDGE_SQLITE_PATH: ":memory:",
+      BRIDGE_PLUGIN_SHARED_SECRET: "integration-test-secret",
+      BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS: 300,
+      BRIDGE_BINDING_TTL_SECONDS: 86400,
+      BRIDGE_LEDGER_TTL_SECONDS: 604800,
+      BRIDGE_FEISHU_APP_ID: "app-id",
+      BRIDGE_FEISHU_APP_SECRET: "app-secret"
+    };
+
+    const runtime = new InMemoryLongConnectionRuntime();
+    const { app, httpHost, ingressHandler, storage } = await buildBridgeAppDeps(config, {
+      createRuntime: () => runtime,
+      createStorageDriver: () => createNodeStorageDriver(":memory:"),
+      logger
+    });
+
+    await app.start();
+
+    // Build a valid signed request
+    const nowMs = Date.now();
+    const timestamp = String(Math.floor(nowMs / 1000));
+    const body = JSON.stringify({
+      requestId: "int-req-1",
+      sentAt: new Date(nowMs).toISOString(),
+      operation: {
+        operation: "upsert_binding",
+        binding: {
+          correlationId: "c-int",
+          taskId: "t-int",
+          openId: "ou_int",
+          state: "awaiting_human_reply",
+          createdAt: new Date(nowMs).toISOString(),
+          expiresAt: new Date(nowMs + 86400_000).toISOString()
+        }
+      }
+    });
+    const signature = computePluginIngressSignature(config.BRIDGE_PLUGIN_SHARED_SECRET, timestamp, body);
+
+    await ingressHandler(new Request("https://example.test/plugin-ingress", {
+      method: "POST",
+      body,
+      headers: {
+        "content-type": "application/json",
+        "x-feishu-plugin-timestamp": timestamp,
+        "x-feishu-plugin-signature": signature
+      }
+    }));
+
+    expect(all.some((c) => c.level === "info" && String(c.obj["op"] ?? "").includes("upsert_binding"))).toBe(true);
+
+    await app.stop();
+    storage.close();
   });
 });
