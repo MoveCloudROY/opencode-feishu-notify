@@ -184,7 +184,7 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
 
       const startedAt = Date.now();
       let responseCode = 200;
-      let ackResponse: LongConnectionAckResponse | void;
+      let ackResponse: LongConnectionAckResponse | void = undefined;
       try {
         ackResponse = await this.handler(envelope);
       } catch {
