@@ -30,10 +30,18 @@ describe("opencode-plugin runtime surface", () => {
   it("includes a local .opencode plugin shim exporting plugin", () => {
     const shimPath = resolve(process.cwd(), ".opencode/plugins/feishu-opencode-plugin.ts");
     expect(existsSync(shimPath)).toBe(true);
+    expect(shimPath).toMatch(/\.opencode[\\\/]plugins[\\\/]/);
 
     const shimSource = existsSync(shimPath) ? readFileSync(shimPath, "utf8") : "";
 
     expect(shimSource).toMatch(/export\s*\{\s*plugin\s*\}\s*from\s*["'][^"']+["'];?/);
     expect(shimSource).not.toMatch(/export\s*\*/);
   });
+
+  it("ensures only plugin function is exported from root entry", () => {
+    const entries = Object.entries(rootEntry as Record<string, unknown>);
+    
+    expect(entries).toEqual([["plugin", expect.any(Function)]]);
+  });
 });
+
