@@ -4,6 +4,8 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ZodError } from "zod";
+import { createBridgeLogger } from "../logger.js";
+import type { BridgeLogger } from "../logger.js";
 
 import {
   loadBridgeConfigFromEnv,
@@ -21,7 +23,7 @@ import { attachLongConnectionReceiver, type LongConnectionInboundEnvelope, type 
 const usageText = `Usage: opencode-bridge <command> [options]
 
 Commands:
-  start                           Start the bridge server (optional: --debug-callbacks)
+  start                           Start the bridge server (optional: --debug-callbacks, --print-logs)
   send-session-start              Send a session start notification to Feishu
   send-session-status             Send a session status update to Feishu
   send-session-card               Send a session-scoped card (--kind authorization|single_selection|multi_selection)
@@ -31,6 +33,7 @@ Commands:
 Options:
   --help               Show this help message
   --debug-callbacks    Print raw inbound long-connection envelopes to stdout (start only)
+  --print-logs         Print human-readable logs to terminal in addition to structured stderr output (start only)
   --title              Card title (selection cards only)
   --prompt             Card prompt text (selection cards only)
   --option             Option in format label:name:description[:recommended] (repeatable, selection cards only)
@@ -45,6 +48,7 @@ Config (environment variables):
   BRIDGE_FEISHU_APP_ID                  Required for start. Feishu app ID.
   BRIDGE_FEISHU_APP_SECRET              Required for start. Feishu app secret.
   BRIDGE_FEISHU_OPEN_ID                 Optional. Default open-id for send commands.
+  LOG_LEVEL                             Optional. Default: info. Controls structured log level (trace/debug/info/warn/error).
 
 Default listen address: http://127.0.0.1:4319/plugin-ingress`;
 
@@ -53,6 +57,7 @@ export type BuildBridgeAppDepsOptions = {
   createRuntime?: (config: BridgeFeishuConfig) => LongConnectionRuntime;
   onRawInboundEnvelope?: (envelope: LongConnectionInboundEnvelope) => void;
   outboundDispatch?: () => Promise<void>;
+  logger?: BridgeLogger;
 };
 
 export type BuildSendCommandDepsOptions = {
@@ -179,9 +184,9 @@ const resolveOfflineSqlitePath = (): string => {
   }
 };
 
-const createDefaultRuntime = async (config: BridgeFeishuConfig): Promise<LongConnectionRuntime> => {
+const createDefaultRuntime = async (config: BridgeFeishuConfig, logger?: BridgeLogger): Promise<LongConnectionRuntime> => {
   const { createFeishuLongConnectionRuntime } = await import("../runtime/long-connection/feishu-runtime.js");
-  return createFeishuLongConnectionRuntime(config);
+  return createFeishuLongConnectionRuntime(config, logger);
 };
 
 const toFeishuConfig = (config: BridgeConfig): BridgeFeishuConfig => {
@@ -339,15 +344,16 @@ export const buildBridgeAppDeps = async (
     ? options.createStorageDriver(config.BRIDGE_SQLITE_PATH)
     : createNodeStorageDriver(config.BRIDGE_SQLITE_PATH);
   const repositories = createSqliteBridgeRepositories(storage);
-  const replyResolution = createBridgeReplyResolutionRuntime({ repositories });
+  const replyResolution = createBridgeReplyResolutionRuntime({ repositories, logger: options.logger });
   const ingressHandler = createPluginIngressHandler({
     config,
     repositories,
-    replyResolution
+    replyResolution,
+    logger: options.logger
   });
   const httpHost = createNodeHttpHost({ handler: ingressHandler });
   const feishuConfig = toFeishuConfig(config);
-  const longConnectionRuntime = options.createRuntime?.(feishuConfig) ?? await createDefaultRuntime(feishuConfig);
+  const longConnectionRuntime = options.createRuntime?.(feishuConfig) ?? await createDefaultRuntime(feishuConfig, options.logger);
   const outboundDispatch = options.outboundDispatch
     ?? (() => {
       const transport = createFeishuHttpTransport(feishuConfig);
@@ -355,9 +361,9 @@ export const buildBridgeAppDeps = async (
         transport,
         ledger: {
           recordOutboundDeliveryAttempt: repositories.recordOutboundDeliveryAttempt.bind(repositories)
-        }
+        },
+        logger: options.logger
       });
-
       return Promise.resolve().then(() => {
         void deliveryService;
       });
@@ -381,7 +387,8 @@ export const buildBridgeAppDeps = async (
       upsertInboundEvent: repositories.upsertInboundEvent.bind(repositories)
     },
     onRawInboundEnvelope: options.onRawInboundEnvelope,
-    outboundDispatch
+    outboundDispatch,
+    logger: options.logger
   });
 
   return {
@@ -402,6 +409,7 @@ const printUsage = (): void => {
 const runStart = async (argv: string[]): Promise<null | number> => {
   const args = parseArgs(argv);
   const debugCallbacks = "debug-callbacks" in args;
+  const printLogs = "print-logs" in args;
 
   let config: BridgeConfig;
   try {
@@ -427,7 +435,9 @@ const runStart = async (argv: string[]): Promise<null | number> => {
     return 1;
   }
 
+  const logger = createBridgeLogger({ printLogs });
   const { app, httpHost } = await buildBridgeAppDeps(config, {
+    logger,
     ...(debugCallbacks
       ? {
           onRawInboundEnvelope: (envelope) => {
@@ -461,6 +471,7 @@ const runStart = async (argv: string[]): Promise<null | number> => {
   await app.start();
 
   const address = httpHost.address();
+  logger.info({ event: "bridge_started", host: address.host, port: address.port }, "Bridge started");
   process.stdout.write(`Bridge running at http://${address.host}:${address.port}${address.path}\n`);
 
   return null;
