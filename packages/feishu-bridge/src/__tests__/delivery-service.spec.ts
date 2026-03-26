@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EXPECTED_V1_DOMAIN_EVENT_FIXTURES } from "../../../shared/src/v1/fixtures.js";
 
+import type { BridgeLogger } from "../logger.js";
+
 import type { OutboundDeliveryLedgerEntry } from "../db/contracts.js";
 import { createOutboundDeliveryService } from "../services/outbound/delivery-service.js";
 
@@ -159,3 +161,49 @@ describe("createOutboundDeliveryService", () => {
     expect(recordOutboundDeliveryAttempt).not.toHaveBeenCalled();
   });
 });
+
+  it("logs info on successful delivery", async () => {
+    const logCalls: Array<{ level: string; obj: Record<string, unknown> }> = [];
+    const makeLoggerWithBindings = (bindings: Record<string, unknown>): BridgeLogger => {
+      const makeLevel = (level: string) => (obj: Record<string, unknown> | string, msg?: string) => {
+        const record = typeof obj === "string" ? { ...bindings, msg: obj } : { ...bindings, ...obj, msg };
+        logCalls.push({ level, obj: record });
+      };
+      return { level: "info", info: makeLevel("info"), warn: makeLevel("warn"), debug: makeLevel("debug"), error: makeLevel("error"), child: (b) => makeLoggerWithBindings({ ...bindings, ...b }) };
+    };
+    const logger = makeLoggerWithBindings({});
+
+    const service = createOutboundDeliveryService({
+      transport: { sendSingleUserMessage: vi.fn().mockResolvedValue({ ok: true, response: { messageId: "om_1" } }) },
+      ledger: { recordOutboundDeliveryAttempt: vi.fn() },
+      now: () => new Date(FIXED_NOW),
+      logger
+    });
+
+    await service.deliver(getFixtureEvent("task.completed"));
+
+    expect(logCalls.some((c) => c.level === "info" && String(c.obj["event"] ?? "").includes("delivered"))).toBe(true);
+  });
+
+  it("logs warn on failed delivery", async () => {
+    const logCalls: Array<{ level: string; obj: Record<string, unknown> }> = [];
+    const makeLoggerWithBindings = (bindings: Record<string, unknown>): BridgeLogger => {
+      const makeLevel = (level: string) => (obj: Record<string, unknown> | string, msg?: string) => {
+        const record = typeof obj === "string" ? { ...bindings, msg: obj } : { ...bindings, ...obj, msg };
+        logCalls.push({ level, obj: record });
+      };
+      return { level: "info", info: makeLevel("info"), warn: makeLevel("warn"), debug: makeLevel("debug"), error: makeLevel("error"), child: (b) => makeLoggerWithBindings({ ...bindings, ...b }) };
+    };
+    const logger = makeLoggerWithBindings({});
+
+    const service = createOutboundDeliveryService({
+      transport: { sendSingleUserMessage: vi.fn().mockResolvedValue({ ok: false, failure: { message: "rate limited", retryable: true } }) },
+      ledger: { recordOutboundDeliveryAttempt: vi.fn() },
+      now: () => new Date(FIXED_NOW),
+      logger
+    });
+
+    await service.deliver(getFixtureEvent("task.completed"));
+
+    expect(logCalls.some((c) => c.level === "warn" && String(c.obj["event"] ?? "").includes("failed"))).toBe(true);
+  });

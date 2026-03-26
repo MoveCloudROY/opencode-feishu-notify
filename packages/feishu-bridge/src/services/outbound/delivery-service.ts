@@ -2,6 +2,7 @@ import type { V1DomainEvent } from "@feishu-opencode/shared";
 
 import type { OutboundDeliveryLedgerEntry } from "../../db/contracts.js";
 import type { FeishuMessageTransport, FeishuTransportFailure } from "../../feishu/message-api.js";
+import type { BridgeLogger } from "../../logger.js";
 import { renderFeishuMessageForEvent } from "./message-renderer.js";
 
 const RETRY_DELAYS_SECONDS = [30, 120, 300, 900] as const;
@@ -16,6 +17,7 @@ export type OutboundDeliveryDependencies = {
   now?: () => Date;
   expiresInSeconds?: number;
   deliveryIdFactory?: (event: V1DomainEvent) => string;
+  logger?: BridgeLogger;
 };
 
 export type OutboundDeliveryResult =
@@ -54,11 +56,13 @@ export const createOutboundDeliveryService = (deps: OutboundDeliveryDependencies
   const now = deps.now ?? (() => new Date());
   const expiresInSeconds = deps.expiresInSeconds ?? 60 * 60;
   let deliveryCounter = 0;
+  const log = deps.logger;
 
   return {
     async deliver(event: V1DomainEvent): Promise<OutboundDeliveryResult> {
       const rendered = renderFeishuMessageForEvent(event);
       if (!rendered) {
+        log?.debug({ event: "delivery_skipped", reason: "unsupported_event_type", eventType: event.type }, "outbound: event skipped");
         return {
           status: "skipped",
           reason: "unsupported_event_type"
@@ -105,6 +109,7 @@ export const createOutboundDeliveryService = (deps: OutboundDeliveryDependencies
           }
         });
 
+        log?.info({ event: "delivery_delivered", deliveryId, openId: event.openId, taskId: event.taskId, messageId: transportResult.response.messageId }, "outbound: message delivered");
         return {
           status: "delivered",
           deliveryId,
@@ -129,6 +134,7 @@ export const createOutboundDeliveryService = (deps: OutboundDeliveryDependencies
         }
       });
 
+      log?.warn({ event: "delivery_failed", deliveryId, openId: event.openId, taskId: event.taskId, retryable: transportResult.failure.retryable, error }, "outbound: message delivery failed");
       return {
         status: "failed",
         retryable: transportResult.failure.retryable,
