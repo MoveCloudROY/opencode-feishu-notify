@@ -151,3 +151,35 @@ Bridge 返回非 `200` 时抛出异常。
 - `packages/opencode-plugin/src/bridge-publisher.ts`
 - `packages/opencode-plugin/src/tools/bridge-wait-client.ts`
 - `packages/opencode-plugin/src/tools/await-human-reply.ts`（接口类型定义）
+
+## 迁移与快速上手
+
+### OpenCode 运行时用户 (如何加载插件)
+
+1. **创建 Shim 文件**：在 OpenCode 项目根目录创建 `.opencode/plugins/feishu-opencode-plugin.ts`：
+   ```typescript
+   export { plugin } from "@feishu-opencode/opencode-plugin";
+   ```
+   *注：本地开发时可直接指向源码路径 `packages/opencode-plugin/src/index.js`。*
+2. **配置参数**：在 `.opencode/opencode.json` 中配置 Bridge 连接信息：
+   ```json
+   {
+     "plugins": {
+       "feishu-opencode-plugin": {
+         "config": {
+           "bridgeIngressUrl": "http://127.0.0.1:4319/plugin-ingress",
+           "bridgeSharedSecret": "your-secret-min-16-chars"
+         }
+       }
+     }
+   }
+   ```
+3. **V1 限制**：当前版本仅提供 `feishu.awaitHumanReply` 工具。任务完成或中断事件的自动投递暂未在运行时插件中实现。
+
+### SDK 消费者 (如何使用辅助 API)
+
+1. **子路径导入**：所有辅助 API 必须从 `@feishu-opencode/opencode-plugin/sdk` 导入。直接从包根路径导入将无法获取这些工具。
+2. **核心工具**：
+   - `createBridgePublisher`：手动投递任务生命周期事件。
+   - `createBridgeAwaitHumanReplyClient`：管理等待绑定与回复轮询。
+],op:
