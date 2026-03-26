@@ -102,14 +102,6 @@ Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`
    *注：推荐通过环境变量 `BRIDGE_PLUGIN_SHARED_SECRET` 统一配置密钥；若在 `config` 中显式传入 `bridgeSharedSecret`，则以显式参数优先。*
 3. **V1 运行范围**：当前版本（Wave 1）仅注册了 `feishu.awaitHumanReply` 工具。任务完成（`task.completed`）或中断（`task.interrupted`）事件的自动投递暂未在运行时插件中实现。
 
-当前阶段推荐使用本地源码方式加载插件：
-
-1. 确保已克隆本仓库并执行 `bun install`
-2. 在 OpenCode 侧按[插件文档](https://opencode.ai/docs/plugins/)配置本地插件路径，指向 `packages/opencode-plugin`
-3. 插件默认连接本地 Bridge：`http://127.0.0.1:4319/plugin-ingress`
-4. 如需连接远端 Bridge，可通过插件的 `bridgeIngressUrl` 参数覆盖默认地址
-5. 推荐通过环境变量 `BRIDGE_PLUGIN_SHARED_SECRET` 统一配置密钥；也可在插件配置中显式传入 `bridgeSharedSecret`（显式参数优先）
-
 ### Step 4: 验证链路
 
 使用项目内置测试套件验证完整链路：

@@ -8,7 +8,7 @@
 |---|---|---|
 | **运行时插件** | 由 OpenCode 通过 `.opencode/plugins/` 自动加载 | 注册 `feishu.awaitHumanReply` 工具 |
 | **SDK 辅助工具** | 从 `@feishu-opencode/opencode-plugin/sdk` 显式导入 | 提供 `BridgePublisher` 与 `BridgeAwaitHumanReplyClient` |
-,
+
 ### 运行时插件 (Runtime Plugin)
 
 运行时插件是 OpenCode 任务执行环境的一部分。它通过根入口 `src/index.ts` 仅导出 `plugin` 函数，确保 OpenCode 加载器不会误加载其他辅助 API。
@@ -28,10 +28,6 @@ import {
   createBridgeAwaitHumanReplyClient 
 } from "@feishu-opencode/opencode-plugin/sdk";
 ```
-
-## BridgePublisher
-
-用于将 OpenCode 任务生命周期事件投递至 Bridge。
 
 ## BridgePublisher
 

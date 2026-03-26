@@ -2,7 +2,7 @@
 
 ## 功能概述
 
-当 OpenCode 任务需要暂停等待飞书用户回复时，Plugin 触发显式等待流程：向 Bridge 注册等待绑定、发送 `task.awaiting_human_reply` 事件，然后轮询 Bridge 直到人工回复到达或等待超时。
+当 OpenCode 任务需要暂停等待飞书用户回复时，Plugin 通过 `feishu.awaitHumanReply` 工具触发显式等待流程：向 Bridge 注册等待绑定、发送 `task.awaiting_human_reply` 事件，然后轮询 Bridge 直到人工回复到达或等待超时。
 
 ## 流程步骤
 
