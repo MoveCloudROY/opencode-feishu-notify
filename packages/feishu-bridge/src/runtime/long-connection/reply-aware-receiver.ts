@@ -1,4 +1,5 @@
 import type { SqliteBridgeRepositories } from "../../db/repositories.js";
+import type { BridgeLogger } from "../../logger.js";
 import { createBridgeReplyResolutionRuntime } from "../../services/reply-resolution/index.js";
 import { createLongConnectionReceiver, type LongConnectionReceiverDependencies } from "./receiver.js";
 
@@ -19,6 +20,7 @@ export type ReplyAwareLongConnectionReceiverDependencies = Omit<
     | "getRejectionByCorrelation"
   >;
   replyResolutionNow?: () => Date;
+  logger?: BridgeLogger;
 };
 
 export const createReplyAwareLongConnectionReceiver = (
@@ -26,7 +28,8 @@ export const createReplyAwareLongConnectionReceiver = (
 ) => {
   const replyResolutionRuntime = createBridgeReplyResolutionRuntime({
     repositories: deps.repositories,
-    now: deps.replyResolutionNow
+    now: deps.replyResolutionNow,
+    logger: deps.logger
   });
 
   return {

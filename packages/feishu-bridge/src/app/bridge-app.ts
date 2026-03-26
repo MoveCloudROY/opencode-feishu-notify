@@ -1,5 +1,6 @@
 import type { StorageDriver } from "../db/driver-port.js";
 import { prepareSqliteDatabase } from "../db/sqlite.js";
+import type { BridgeLogger } from "../logger.js";
 import { createReplyAwareLongConnectionReceiver, type ReplyAwareLongConnectionReceiverDependencies } from "../runtime/long-connection/reply-aware-receiver.js";
 import {
   attachLongConnectionReceiver,
@@ -18,6 +19,7 @@ export type BridgeAppDependencies = {
   };
   onRawInboundEnvelope?: (envelope: LongConnectionInboundEnvelope) => void;
   outboundDispatch?: () => Promise<void>;
+  logger?: BridgeLogger;
 };
 
 export type BridgeApp = {
@@ -33,7 +35,8 @@ export const createBridgeApp = (deps: BridgeAppDependencies): BridgeApp => {
       const { receiver } = createReplyAwareLongConnectionReceiver({
         repositories: deps.repositories,
         persistInboundEvent: (entry) => deps.repositories.upsertInboundEvent(entry),
-        enqueueNormalizedReply: async () => {}
+        enqueueNormalizedReply: async () => {},
+        logger: deps.logger
       });
 
       attachLongConnectionReceiver(deps.longConnectionRuntime, async (envelope) => {
