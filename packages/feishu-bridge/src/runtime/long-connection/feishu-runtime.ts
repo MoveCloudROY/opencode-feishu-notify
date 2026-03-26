@@ -1,11 +1,12 @@
 import { WSClient } from "@larksuiteoapi/node-sdk";
 
 import type { BridgeFeishuConfig } from "../../config/schema.js";
+import type { BridgeLogger } from "../../logger.js";
 import type { LongConnectionAckResponse, LongConnectionInboundEnvelope, LongConnectionInboundHandler, LongConnectionRuntime } from "./runtime.js";
 
 const noopHandler: LongConnectionInboundHandler = async () => {};
 const signature = "feishu-long-connection";
-const debugRuntime = process.env["FEISHU_RUNTIME_DEBUG"] === "1";
+const legacyDebug = process.env["FEISHU_RUNTIME_DEBUG"] === "1";
 
 const MESSAGE_TYPE_EVENT = "event";
 const MESSAGE_TYPE_CARD = "card";
@@ -105,12 +106,14 @@ const parsePositiveNumber = (raw: string | undefined): number | null => {
 
 class FeishuLongConnectionRuntime implements LongConnectionRuntime {
   private readonly config: BridgeFeishuConfig;
+  private readonly logger: BridgeLogger | null;
   private handler: LongConnectionInboundHandler = noopHandler;
   private wsClient: WsClientInternals | null = null;
   private ingressSequence = 0;
 
-  public constructor(config: BridgeFeishuConfig) {
+  public constructor(config: BridgeFeishuConfig, logger?: BridgeLogger) {
     this.config = config;
+    this.logger = logger ?? null;
   }
 
   public setInboundHandler(handler: LongConnectionInboundHandler): void {
@@ -133,6 +136,7 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
 
     try {
       await client.reConnect(true);
+      this.logger?.info({ event: "ws_connected", appId: this.config.BRIDGE_FEISHU_APP_ID }, "feishu-runtime: WebSocket connected");
     } catch (error) {
       this.wsClient = null;
       throw error;
@@ -140,6 +144,9 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
   }
 
   public async stop(): Promise<void> {
+    if (this.wsClient) {
+      this.logger?.info({ event: "ws_disconnected" }, "feishu-runtime: WebSocket disconnected");
+    }
     this.wsClient?.close({ force: true });
     this.wsClient = null;
   }
@@ -148,7 +155,8 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
     return async (frame) => {
       const headers = headersToMap(frame.headers);
       const messageType = headers.get(HEADER_KEY_TYPE);
-      if (debugRuntime) { process.stderr.write(`[feishu-runtime] inbound frame: type=${messageType ?? '(none)'} method=${frame.method}\n`); }
+      if (legacyDebug) { process.stderr.write(`[feishu-runtime] inbound frame: type=${messageType ?? '(none)'} method=${frame.method}\n`); }
+      this.logger?.debug({ event: "ws_frame_received", messageType: messageType ?? null, method: frame.method }, "feishu-runtime: inbound frame");
       if (messageType !== MESSAGE_TYPE_EVENT && messageType !== MESSAGE_TYPE_CARD) {
         return;
       }
@@ -171,7 +179,8 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
       if (mergedPayload === null) {
         return;
       }
-      if (debugRuntime) { process.stderr.write(`[feishu-runtime] merged payload: ${JSON.stringify(mergedPayload, null, 2)}\n`); }
+      if (legacyDebug) { process.stderr.write(`[feishu-runtime] merged payload: ${JSON.stringify(mergedPayload, null, 2)}\n`); }
+      this.logger?.debug({ event: "ws_payload_merged", traceId: traceId ?? null, messageId: messageId ?? null }, "feishu-runtime: payload merged");
 
       const receivedAt = new Date().toISOString();
       const envelope: LongConnectionInboundEnvelope = {
@@ -212,5 +221,6 @@ class FeishuLongConnectionRuntime implements LongConnectionRuntime {
 }
 
 export const createFeishuLongConnectionRuntime = (
-  config: BridgeFeishuConfig
-): LongConnectionRuntime => new FeishuLongConnectionRuntime(config);
+  config: BridgeFeishuConfig,
+  logger?: BridgeLogger
+): LongConnectionRuntime => new FeishuLongConnectionRuntime(config, logger);
