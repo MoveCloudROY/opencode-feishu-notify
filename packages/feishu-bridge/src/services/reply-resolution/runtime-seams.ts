@@ -1,4 +1,5 @@
 import type { SqliteBridgeRepositories } from "../../db/repositories.js";
+import type { BridgeLogger } from "../../logger.js";
 import type { NormalizedInboundReply } from "../inbound/index.js";
 import {
   createReplyResolutionService,
@@ -22,6 +23,7 @@ export type BridgeReplyResolutionRuntimeDependencies = {
     | "getRejectionByCorrelation"
   >;
   now?: () => Date;
+  logger?: BridgeLogger;
 };
 
 export type BridgeReplyResolutionRuntime = {
@@ -66,7 +68,8 @@ export const createBridgeReplyResolutionRuntime = (
       },
       upsertRejection: (correlationId, rejection) => deps.repositories.upsertRejection(correlationId, rejection)
     },
-    now: deps.now
+    now: deps.now,
+    logger: deps.logger
   });
 
   return {

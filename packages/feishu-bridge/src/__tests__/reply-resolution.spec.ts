@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import type { BridgeLogger } from "../logger.js";
 
 import type { BindingRecord } from "../db/contracts.js";
 import { createLongConnectionReceiver } from "../runtime/long-connection/index.js";
@@ -379,5 +381,62 @@ describe("reply resolution service", () => {
     expect(polled).toMatchObject({
       status: "success"
     });
+  });
+});
+
+describe("reply resolution logging", () => {
+  const makeLogCapture = () => {
+    const calls: Array<{ level: string; obj: Record<string, unknown> }> = [];
+    const makeLoggerWithBindings = (bindings: Record<string, unknown>): BridgeLogger => {
+      const makeLevel = (level: string) => (obj: Record<string, unknown> | string, msg?: string) => {
+        const record = typeof obj === "string" ? { ...bindings, msg: obj } : { ...bindings, ...obj, msg };
+        calls.push({ level, obj: record });
+      };
+      return {
+        level: "info",
+        info: makeLevel("info"),
+        warn: makeLevel("warn"),
+        debug: makeLevel("debug"),
+        error: makeLevel("error"),
+        child: (b: Record<string, unknown>) => makeLoggerWithBindings({ ...bindings, ...b })
+      };
+    };
+    return { logger: makeLoggerWithBindings({}), calls };
+  };
+
+  it("logs info when a reply is accepted", () => {
+    const store = {
+      listBindings: () => [{ correlationId: "c1", taskId: "t1", openId: "ou_1", state: "awaiting_human_reply" as const, createdAt: "2026-01-01T00:00:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z" }],
+      upsertBinding: vi.fn(),
+      listAwaitingPromptAnchors: () => [],
+      hasSeenDedupeKey: () => false,
+      markDedupeKeySeen: vi.fn(),
+      getResolvedReply: () => null,
+      upsertResolvedReply: vi.fn(),
+      getRejection: () => null,
+      upsertRejection: vi.fn()
+    };
+    const { logger, calls } = makeLogCapture();
+    const service = createReplyResolutionService({ store, logger });
+    service.consumeNormalizedReply({ sourceEventType: "im.message.receive_v1", dedupeKey: "d1", openId: "ou_1", taskId: "t1", correlationId: "c1", receivedAt: "2026-03-26T10:00:00.000Z", body: {} });
+    expect(calls.some((c) => c.level === "info" && String(c.obj["event"] ?? "").includes("accepted"))).toBe(true);
+  });
+
+  it("logs info when a reply is rejected due to duplicate", () => {
+    const store = {
+      listBindings: () => [],
+      upsertBinding: vi.fn(),
+      listAwaitingPromptAnchors: () => [],
+      hasSeenDedupeKey: () => true,
+      markDedupeKeySeen: vi.fn(),
+      getResolvedReply: () => null,
+      upsertResolvedReply: vi.fn(),
+      getRejection: () => null,
+      upsertRejection: vi.fn()
+    };
+    const { logger, calls } = makeLogCapture();
+    const service = createReplyResolutionService({ store, logger });
+    service.consumeNormalizedReply({ sourceEventType: "im.message.receive_v1", dedupeKey: "d1", openId: "ou_1", taskId: "t1", correlationId: "c1", receivedAt: "2026-03-26T10:00:00.000Z", body: {} });
+    expect(calls.some((c) => c.level === "info" && String(c.obj["reason"] ?? "").includes("duplicate"))).toBe(true);
   });
 });

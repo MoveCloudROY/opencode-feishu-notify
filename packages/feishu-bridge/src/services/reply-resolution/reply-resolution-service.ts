@@ -85,6 +85,7 @@ type ReplyResolutionStateStore = {
 export type ReplyResolutionDependencies = {
   store: ReplyResolutionStateStore;
   now?: () => Date;
+  logger?: BridgeLogger;
 };
 
 const asIso = (date: Date): string => date.toISOString();
@@ -138,6 +139,7 @@ const getAnchorCorrelationCandidates = (
 
 export const createReplyResolutionService = (deps: ReplyResolutionDependencies) => {
   const now = deps.now ?? (() => new Date());
+  const log = deps.logger;
 
   const buildRejection = (
     base: {
@@ -156,6 +158,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
     if (correlationId) {
       deps.store.upsertRejection(correlationId, rejection);
     }
+    log?.info({ event: "reply_rejected", reason: base.reason, openId: base.openId, dedupeKey: base.dedupeKey, continueWaiting: base.continueWaiting }, "reply-resolution: reply rejected");
     return rejection;
   };
 
@@ -268,6 +271,7 @@ export const createReplyResolutionService = (deps: ReplyResolutionDependencies) 
 
       deps.store.upsertResolvedReply(active.correlationId, resolvedReply);
 
+      log?.info({ event: "reply_accepted", openId: reply.openId, correlationId: active.correlationId, dedupeKey: reply.dedupeKey }, "reply-resolution: reply accepted");
       return {
         status: "accepted",
         resolvedReply
