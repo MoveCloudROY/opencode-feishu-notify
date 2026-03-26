@@ -325,7 +325,8 @@ Bridge **没有** `stop` 子命令。停止方式：
 
 Bridge 向 stderr 输出结构化 JSON 日志，覆盖所有关键交互点：
 
-- Plugin 连接与每个操作（`upsert_binding`、`record_inbound_event`、`poll_resolved_reply` 等）
+- Plugin 连接：插件加载时发送 `register_plugin` ping，bridge 记录 `plugin_connected` 事件（op: `register_plugin`，event: `plugin_connected`）
+- Plugin 每个操作（`upsert_binding`、`record_inbound_event`、`poll_resolved_reply` 等）
 - 飞书 WebSocket 连接、断开与入站帧
 - 出站消息投递成功与失败
 - 回复解析接受与拒绝决策
@@ -352,13 +353,18 @@ bun run opencode-bridge -- start --print-logs
 {"level":30,"time":1711450000000,"traceId":"req-abc123","op":"upsert_binding","event":"plugin_request_received","requestId":"req-abc123","msg":"plugin ingress: upsert_binding"}
 ```
 
-常见字段：
-- `traceId` — 每个请求或入站 envelope 唯一标识
-- `op` — 操作类型
-- `event` — 具体生命周期事件
-- `msg` — 人类可读描述
+常见字段与事件：
 
+**关键 log 事件一览：**
 
+| 事件（event） | 级别 | 触发时机 |
+|---|---|---|
+| `plugin_connected` | info | plugin 加载时发送 `register_plugin` ping —— opencode 启动即可见 |
+| `plugin_request_received` | info | bridge 收到任意 plugin ingress 操作 |
+| `timestamp_out_of_window` | warn | 请求签名时间戳超出容忍窗口 |
+| `invalid_signature` | warn | HMAC 签名校验失败 |
+| `schema_validation_failed` | warn | 请求 payload schema 不合法 |
+| `poll_reply_result` | debug | poll_resolved_reply 返回结果 |
 ## 实现位置
 
 - CLI 入口：`packages/feishu-bridge/src/cli/opencode-bridge.ts`

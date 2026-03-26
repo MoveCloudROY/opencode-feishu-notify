@@ -64,6 +64,8 @@ Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 
 当使用 `--debug-callbacks` 启动时，Bridge 会在 stdout 输出每条入站长连接 envelope 的事件类型与原始 payload（pretty JSON），用于排查飞书卡片按钮回调与其他入站事件。当使用 `--print-logs` 启动时，结构化 JSON 日志依然输出到 stderr，同时 pino-pretty 格式化的可读日志输出到 stdout，便于本地调试。
 
+**Plugin 连接日志**：当 opencode 加载 feishu 插件时，插件会自动向 bridge 发送一次 `register_plugin` ping。使用 `--print-logs` 启动 bridge 后，opencode 启动加载插件即可在 bridge 终端立即看到 `plugin_connected` info 日志，无需等待工具调用。
+
 停止 Bridge：使用 Ctrl+C（SIGINT）或向进程发送 SIGTERM 信号。
 
 **环境变量：**
