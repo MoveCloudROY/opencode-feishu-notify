@@ -1,10 +1,5 @@
-import { WorkspaceSurfaceSchema, type WorkspaceSurface } from "@feishu-opencode/shared";
-
-export function getPluginWorkspaceSurface(): WorkspaceSurface {
-  return WorkspaceSurfaceSchema.parse({ source: "opencode-plugin" });
+export async function plugin(_input: {
+  config: Record<string, string>;
+}): Promise<{ tool: Record<string, unknown> }> {
+  return { tool: {} };
 }
-
-export * from "./logger.js";
-export * from "./event-adapter.js";
-export * from "./bridge-publisher.js";
-export * from "./tools/index.js";

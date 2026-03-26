@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getBridgeWorkspaceSurface } from "@feishu-opencode/feishu-bridge";
-import { getPluginWorkspaceSurface } from "@feishu-opencode/opencode-plugin";
+import { getPluginWorkspaceSurface } from "@feishu-opencode/opencode-plugin/sdk";
 import { SHARED_WORKSPACE_MARKER } from "@feishu-opencode/shared";
 
 describe("workspace bootstrap", () => {
