@@ -81,6 +81,29 @@ Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`
 
 当前阶段推荐使用本地源码方式加载插件：
 
+1. **创建插件 Shim**：在 OpenCode 项目根目录创建 `.opencode/plugins/feishu-opencode-plugin.ts`，并导出插件入口：
+   ```typescript
+   export { plugin } from "/path/to/opencode-notify/packages/opencode-plugin/src/index.js";
+   ```
+   OpenCode 运行时会自动加载 `.opencode/plugins/` 目录下所有导出的函数。由于 `packages/opencode-plugin` 的根入口仅导出 `plugin` 函数，这确保了运行时环境的纯净。
+2. **配置插件参数**：在 `.opencode/opencode.json` 中配置插件所需的 Bridge 连接信息：
+   ```json
+   {
+     "plugins": {
+       "feishu-opencode-plugin": {
+         "config": {
+           "bridgeIngressUrl": "http://127.0.0.1:4319/plugin-ingress",
+           "bridgeSharedSecret": "your-secret-min-16-chars"
+         }
+       }
+     }
+   }
+   ```
+   *注：推荐通过环境变量 `BRIDGE_PLUGIN_SHARED_SECRET` 统一配置密钥；若在 `config` 中显式传入 `bridgeSharedSecret`，则以显式参数优先。*
+3. **V1 运行范围**：当前版本（Wave 1）仅注册了 `feishu.awaitHumanReply` 工具。任务完成（`task.completed`）或中断（`task.interrupted`）事件的自动投递暂未在运行时插件中实现。
+
+当前阶段推荐使用本地源码方式加载插件：
+
 1. 确保已克隆本仓库并执行 `bun install`
 2. 在 OpenCode 侧按[插件文档](https://opencode.ai/docs/plugins/)配置本地插件路径，指向 `packages/opencode-plugin`
 3. 插件默认连接本地 Bridge：`http://127.0.0.1:4319/plugin-ingress`

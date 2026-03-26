@@ -36,4 +36,4 @@
 |---|---|
 | **Bridge 运维者** | README → [Bridge CLI API](apis/bridge-cli-api.md) → [Plugin Ingress API](apis/plugin-ingress-api.md) |
 | **仓库开发者** | [快速入门](getting-started.md) → [核心概念](core-concepts.md) → [架构说明](architecture.md) → [测试与 Harness](features/testing-and-harness.md) |
-| **集成开发者** | README → [Plugin API](apis/plugin-api.md) → [Domain Events API](apis/domain-events-api.md) |
+| **集成开发者** | README → [Plugin API](apis/plugin-api.md) (运行时插件与 SDK) → [Domain Events API](apis/domain-events-api.md) |

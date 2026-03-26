@@ -1,6 +1,37 @@
 # Plugin API
 
-本页描述 `packages/opencode-plugin` 对外暴露的两个主要接口：`BridgePublisher`（事件投递）和 `BridgeAwaitHumanReplyClient`（等待回复）。
+`packages/opencode-plugin` 提供了两种使用模式：**运行时插件 (Runtime Plugin)** 和 **SDK 辅助工具 (SDK Helpers)**。
+
+## 运行时插件 vs SDK
+
+| 模式 | 加载方式 | 核心功能 |
+|---|---|---|
+| **运行时插件** | 由 OpenCode 通过 `.opencode/plugins/` 自动加载 | 注册 `feishu.awaitHumanReply` 工具 |
+| **SDK 辅助工具** | 从 `@feishu-opencode/opencode-plugin/sdk` 显式导入 | 提供 `BridgePublisher` 与 `BridgeAwaitHumanReplyClient` |
+,
+### 运行时插件 (Runtime Plugin)
+
+运行时插件是 OpenCode 任务执行环境的一部分。它通过根入口 `src/index.ts` 仅导出 `plugin` 函数，确保 OpenCode 加载器不会误加载其他辅助 API。
+
+- **注册工具**：`feishu.awaitHumanReply`
+- **配置方式**：通过 `.opencode/opencode.json` 的 `plugins` 配置项传入 `bridgeIngressUrl` 与 `bridgeSharedSecret`。
+
+### SDK 辅助工具 (SDK Helpers)
+
+如果您需要在自定义逻辑中手动投递事件或管理回复轮询，请使用 SDK 子路径导出。
+
+> **注意**：请务必从 `/sdk` 子路径导入，不要直接从包根路径导入。
+
+```typescript
+import { 
+  createBridgePublisher, 
+  createBridgeAwaitHumanReplyClient 
+} from "@feishu-opencode/opencode-plugin/sdk";
+```
+
+## BridgePublisher
+
+用于将 OpenCode 任务生命周期事件投递至 Bridge。
 
 ## BridgePublisher
 
@@ -9,7 +40,7 @@
 ### 创建实例
 
 ```typescript
-import { createBridgePublisher } from "@feishu-opencode/opencode-plugin";
+import { createBridgePublisher } from "@feishu-opencode/opencode-plugin/sdk";
 
 const publisher = createBridgePublisher({
   // bridgeSharedSecret: "your-secret-min-16-chars",  // 可选：不传时回退读取 BRIDGE_PLUGIN_SHARED_SECRET
@@ -56,7 +87,7 @@ const result = await publisher.publish(event);
 ### 创建实例
 
 ```typescript
-import { createBridgeAwaitHumanReplyClient } from "@feishu-opencode/opencode-plugin";
+import { createBridgeAwaitHumanReplyClient } from "@feishu-opencode/opencode-plugin/sdk";
 
 const client = createBridgeAwaitHumanReplyClient({
   // bridgeSharedSecret: "your-secret-min-16-chars",  // 可选：不传时回退读取 BRIDGE_PLUGIN_SHARED_SECRET

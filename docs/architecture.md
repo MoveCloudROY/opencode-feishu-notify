@@ -18,12 +18,16 @@
 
 ### `packages/opencode-plugin`
 
-OpenCode 侧插件包：
+OpenCode 侧插件包，采用 **运行时插件 (Runtime Plugin)** 与 **SDK 辅助工具 (SDK Helpers)** 分离的架构：
 
-- `BridgePublisher` — 将 v1 Domain Event 签名后 POST 至 Bridge ingress
-- `BridgeAwaitHumanReplyClient` — 在 `task.awaiting_human_reply` 场景下管理绑定写入与回复轮询
-- 默认连接 `http://127.0.0.1:4319/plugin-ingress`，可通过 `bridgeIngressUrl` 覆盖
-- 签名算法：HMAC-SHA256，签名 = `sha256=${hmac(secret, "${timestamp}.${body}")}`
+- **运行时入口 (`src/index.ts`)**：仅导出 `plugin` 函数，供 OpenCode 运行时通过 `.opencode/plugins/` shim 加载。
+- **SDK 子路径 (`src/sdk/index.ts`)**：导出 `BridgePublisher` 与 `BridgeAwaitHumanReplyClient` 等辅助工具，供集成开发者显式导入。
+- **V1 注册范围**：当前仅注册 `feishu.awaitHumanReply` 工具。任务完成与中断事件的自动投递暂未在运行时插件中实现。
+- **核心组件**：
+  - `BridgePublisher` — 将 v1 Domain Event 签名后 POST 至 Bridge ingress。
+  - `BridgeAwaitHumanReplyClient` — 在 `task.awaiting_human_reply` 场景下管理绑定写入与回复轮询。
+- **默认配置**：连接 `http://127.0.0.1:4319/plugin-ingress`，可通过 `bridgeIngressUrl` 覆盖。
+- **签名算法**：HMAC-SHA256，签名 = `sha256=${hmac(secret, "${timestamp}.${body}")}`。
 
 ### `packages/feishu-bridge`
 
