@@ -49,6 +49,10 @@ bun run opencode-bridge -- start
 # 可选：调试模式，实时打印每条入站回调原始 payload
 bun run opencode-bridge -- start --debug-callbacks
 
+# 可选：开启结构化日志的人类可读输出（debug 模式）
+bun run opencode-bridge -- start --print-logs
+bun run opencode-bridge -- start --debug-callbacks
+
 # 查看帮助
 bun run opencode-bridge -- --help
 bun run opencode-bridge -- start --help
@@ -58,7 +62,7 @@ bun run opencode-bridge -- start --help
 
 Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 
-当使用 `--debug-callbacks` 启动时，Bridge 会在 stdout 输出每条入站长连接 envelope 的事件类型与原始 payload（pretty JSON），用于排查飞书卡片按钮回调与其他入站事件。
+当使用 `--debug-callbacks` 启动时，Bridge 会在 stdout 输出每条入站长连接 envelope 的事件类型与原始 payload（pretty JSON），用于排查飞书卡片按钮回调与其他入站事件。当使用 `--print-logs` 启动时，结构化 JSON 日志依然输出到 stderr，同时 pino-pretty 格式化的可读日志输出到 stdout，便于本地调试。
 
 停止 Bridge：使用 Ctrl+C（SIGINT）或向进程发送 SIGTERM 信号。
 
@@ -74,6 +78,7 @@ Bridge 启动后默认监听：`http://127.0.0.1:4319/plugin-ingress`
 | `BRIDGE_FEISHU_APP_ID` | `start` 必填 | — | 飞书应用 App ID |
 | `BRIDGE_FEISHU_APP_SECRET` | `start` 必填 | — | 飞书应用 App Secret |
 | `BRIDGE_FEISHU_OPEN_ID` | 可选 | — | 飞书用户 open_id 默认值（send 类命令可省略 --open-id） |
+| `LOG_LEVEL` | 可选 | `info` | 结构化日志级别：`trace`、`debug`、`info`、`warn`、`error` |
 
 Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`send-session-start`、`send-session-status`、`send-session-card`、`simulate-session-reply`、`simulate-session-authorization`）。其中 `send-session-card` 支持 `--kind authorization`（授权卡片）、`--kind single_selection`（单选卡片）和 `--kind multi_selection`（多选卡片）三种模式。选择类卡片通过 `--option label:name:description[:recommended]`（可重复）定义选项，加 `--wait` 可阻塞等待用户在飞书卡片上提交结果（30 秒超时），加 `--output json` 可获得结构化 JSON 输出。详见 [Bridge CLI 文档](docs/features/bridge-cli.md)。
 

@@ -25,6 +25,8 @@ bun run opencode-bridge -- --help
 
 **可选参数：**
 - `--debug-callbacks` — 实时打印每条长连接入站 envelope 的原始 payload（只观察，不写入额外状态）
+- `--print-logs` — 在 stderr 输出结构化 JSON 日志的同时，将人类可读格式日志输出到 stdout（用于本地开发调试）
+- `--debug-callbacks` — 实时打印每条长连接入站 envelope 的原始 payload（只观察，不写入额外状态）
 
 ```bash
 # 最小启动命令
@@ -35,10 +37,15 @@ bun run opencode-bridge -- start
 
 # 调试回调原始入站事件
 bun run opencode-bridge -- start --debug-callbacks
+
+# 开启结构化日志的人类可读输出（debug 模式）
+bun run opencode-bridge -- start --print-logs
 ```
 
 启动成功后输出：
 
+```
+Bridge running at http://127.0.0.1:4319/plugin-ingress
 ```
 Bridge running at http://127.0.0.1:4319/plugin-ingress
 ```
@@ -313,6 +320,44 @@ Bridge **没有** `stop` 子命令。停止方式：
 4. 调用 `BridgeApp.start()`：执行 SQLite migration → 启动长连接运行时 → 启动 HTTP 服务
 5. 注册 SIGINT/SIGTERM 信号处理器
 6. 输出监听地址并保持运行
+
+## 结构化日志
+
+Bridge 向 stderr 输出结构化 JSON 日志，覆盖所有关键交互点：
+
+- Plugin 连接与每个操作（`upsert_binding`、`record_inbound_event`、`poll_resolved_reply` 等）
+- 飞书 WebSocket 连接、断开与入站帧
+- 出站消息投递成功与失败
+- 回复解析接受与拒绝决策
+
+**日志级别控制：**
+
+```bash
+LOG_LEVEL=debug bun run opencode-bridge -- start
+```
+
+有效级别：`trace`、`debug`、`info`（默认）、`warn`、`error`
+
+**本地开发时开启人类可读输出：**
+
+```bash
+bun run opencode-bridge -- start --print-logs
+```
+
+当 `--print-logs` 生效时，JSON 日志依然输出到 stderr，pino-pretty 格式化输出到 stdout。
+
+**日志格式示例：**
+
+```json
+{"level":30,"time":1711450000000,"traceId":"req-abc123","op":"upsert_binding","event":"plugin_request_received","requestId":"req-abc123","msg":"plugin ingress: upsert_binding"}
+```
+
+常见字段：
+- `traceId` — 每个请求或入站 envelope 唯一标识
+- `op` — 操作类型
+- `event` — 具体生命周期事件
+- `msg` — 人类可读描述
+
 
 ## 实现位置
 
