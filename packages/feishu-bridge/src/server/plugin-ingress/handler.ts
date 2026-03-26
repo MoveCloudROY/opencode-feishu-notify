@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import type { BridgeConfig } from "../../config/index.js";
 import type { SqliteBridgeRepositories } from "../../db/repositories.js";
 import type { BridgeReplyResolutionRuntime } from "../../services/reply-resolution/index.js";
+import type { BridgeLogger } from "../../logger.js";
 import { verifyPluginIngressSignature, isSignatureWithinTolerance } from "./auth.js";
 import { PluginIngressPayloadSchema } from "./schema.js";
 
@@ -17,6 +18,7 @@ export type PluginIngressDependencies = {
   >;
   replyResolution?: Pick<BridgeReplyResolutionRuntime, "pollResolvedReply">;
   now?: () => number;
+  logger?: BridgeLogger;
 };
 
 const errorResponse = (status: number, message: string): Response => {
@@ -25,6 +27,7 @@ const errorResponse = (status: number, message: string): Response => {
 
 export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
   const now = deps.now ?? Date.now;
+  const log = deps.logger;
 
   return async (request: Request): Promise<Response> => {
     const timestamp = request.headers.get(TIMESTAMP_HEADER);
@@ -43,6 +46,7 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
         deps.config.BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS
       )
     ) {
+      log?.warn({ op: "plugin_ingress", event: "timestamp_out_of_window" }, "plugin ingress: timestamp outside tolerance window");
       return errorResponse(401, "Ingress signature timestamp outside allowed window");
     }
 
@@ -54,6 +58,7 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
         signature
       )
     ) {
+      log?.warn({ op: "plugin_ingress", event: "invalid_signature" }, "plugin ingress: invalid signature");
       return errorResponse(401, "Invalid ingress signature");
     }
 
@@ -66,6 +71,8 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
 
     try {
       const parsed = PluginIngressPayloadSchema.parse(payload);
+      const requestLog = log?.child({ traceId: parsed.requestId, op: parsed.operation.operation });
+      requestLog?.info({ event: "plugin_request_received", requestId: parsed.requestId }, `plugin ingress: ${parsed.operation.operation}`);
 
       if (parsed.operation.operation === "upsert_binding") {
         deps.repositories.upsertBinding(parsed.operation.binding);
@@ -111,12 +118,14 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
               }
             : polled;
 
+        requestLog?.debug({ event: "poll_reply_result", status: pollResult.status }, "plugin ingress: poll_resolved_reply result");
         return Response.json({ requestId: parsed.requestId, result: pollResult }, { status: 200 });
       }
 
       return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
     } catch (error) {
       if (error instanceof ZodError) {
+        log?.warn({ op: "plugin_ingress", event: "schema_validation_failed" }, "plugin ingress: payload schema validation failed");
         return errorResponse(400, "Ingress payload schema validation failed");
       }
 
