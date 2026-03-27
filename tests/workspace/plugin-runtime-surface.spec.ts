@@ -61,7 +61,7 @@ describe("opencode-plugin runtime surface", () => {
     
     expect(result).toHaveProperty("tool");
     expect(typeof result.tool).toBe("object");
-    expect(result.tool).toHaveProperty("feishu.awaitHumanReply");
+    expect(result.tool).toHaveProperty(["feishu.awaitHumanReply"]);
   });
 
   it("plugin returns object with event hook function", async () => {
@@ -98,7 +98,7 @@ describe("opencode-plugin runtime surface", () => {
 
     const result = await plugin(ctx);
     
-    expect(result).toHaveProperty("tool.execute.after");
+    expect(Object.prototype.hasOwnProperty.call(result, "tool.execute.after")).toBe(true);
     expect(typeof result["tool.execute.after"]).toBe("function");
   });
 });
