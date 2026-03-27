@@ -182,6 +182,7 @@ describe("PluginIngressPayloadSchema with new operations", () => {
     };
     const result = PluginIngressPayloadSchema.parse(data);
     expect(result.operation.operation).toBe("heartbeat");
+    if (result.operation.operation !== "heartbeat") throw new Error("expected heartbeat");
     expect(result.operation.sessionId).toBe("session-789");
   });
 
@@ -198,6 +199,7 @@ describe("PluginIngressPayloadSchema with new operations", () => {
     };
     const result = PluginIngressPayloadSchema.parse(data);
     expect(result.operation.operation).toBe("session_event");
+    if (result.operation.operation !== "session_event") throw new Error("expected session_event");
     expect(result.operation.eventType).toBe("session.updated");
     expect(result.operation.mappedType).toBe("task.completed");
   });
