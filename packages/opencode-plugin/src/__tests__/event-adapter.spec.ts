@@ -120,4 +120,86 @@ describe("event adapter", () => {
       correlationId: "corr-awaiting-1"
     });
   });
+
+  it("maps session.idle event to task.completed domain event", () => {
+    const adapter = createEventAdapter();
+    const domainEvent = adapter.fromSessionLifecycleEvent({
+      sessionId: "session-idle-123",
+      eventType: "session.idle",
+      openId: "ou_456",
+      observedAt: "2026-03-27T10:00:00.000Z",
+      payload: { reason: "inactivity" }
+    });
+
+    expect(domainEvent).toMatchObject({
+      type: "task.completed",
+      taskId: "session-idle-123",
+      openId: "ou_456",
+      occurredAt: "2026-03-27T10:00:00.000Z",
+      payload: { reason: "inactivity" }
+    });
+  });
+
+  it("maps session.error event to task.interrupted domain event", () => {
+    const adapter = createEventAdapter();
+    const domainEvent = adapter.fromSessionLifecycleEvent({
+      sessionId: "session-error-456",
+      eventType: "session.error",
+      openId: "ou_789",
+      observedAt: "2026-03-27T11:00:00.000Z",
+      payload: { error: "connection_lost" }
+    });
+
+    expect(domainEvent).toMatchObject({
+      type: "task.interrupted",
+      taskId: "session-error-456",
+      openId: "ou_789",
+      occurredAt: "2026-03-27T11:00:00.000Z",
+      payload: { error: "connection_lost" }
+    });
+  });
+
+  it("uses sessionId as taskId in fromSessionLifecycleEvent output", () => {
+    const adapter = createEventAdapter();
+    const sessionId = "unique-session-123";
+
+    const eventIdle = adapter.fromSessionLifecycleEvent({
+      sessionId,
+      eventType: "session.idle",
+      openId: "ou_123",
+      observedAt: "2026-03-27T10:00:00.000Z"
+    });
+
+    const eventError = adapter.fromSessionLifecycleEvent({
+      sessionId,
+      eventType: "session.error",
+      openId: "ou_123",
+      observedAt: "2026-03-27T11:00:00.000Z"
+    });
+
+    expect(eventIdle.taskId).toBe(sessionId);
+    expect(eventError.taskId).toBe(sessionId);
+  });
+
+  it("handles optional payload in fromSessionLifecycleEvent", () => {
+    const adapter = createEventAdapter();
+
+    const eventWithoutPayload = adapter.fromSessionLifecycleEvent({
+      sessionId: "session-no-payload",
+      eventType: "session.idle",
+      openId: "ou_123",
+      observedAt: "2026-03-27T10:00:00.000Z"
+    });
+
+    const eventWithPayload = adapter.fromSessionLifecycleEvent({
+      sessionId: "session-with-payload",
+      eventType: "session.error",
+      openId: "ou_456",
+      observedAt: "2026-03-27T11:00:00.000Z",
+      payload: { details: "test" }
+    });
+
+    expect(eventWithoutPayload.payload).toEqual({});
+    expect(eventWithPayload.payload).toEqual({ details: "test" });
+  });
 });
