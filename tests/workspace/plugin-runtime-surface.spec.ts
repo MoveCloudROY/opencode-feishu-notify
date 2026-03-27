@@ -43,5 +43,62 @@ describe("opencode-plugin runtime surface", () => {
     
     expect(entries).toEqual([["plugin", expect.any(Function)]]);
   });
-});
 
+  it("plugin returns object with tool hook containing feishu.awaitHumanReply", async () => {
+    const plugin = (rootEntry as Record<string, unknown>).plugin as (
+      ctx: Record<string, unknown>,
+      _deps?: Record<string, unknown>
+    ) => Promise<Record<string, unknown>>;
+    
+    const ctx = {
+      config: {
+        bridgeIngressUrl: "http://127.0.0.1:4319/plugin-ingress",
+        bridgeSharedSecret: "test-shared-secret-min-16-chars"
+      }
+    };
+
+    const result = await plugin(ctx);
+    
+    expect(result).toHaveProperty("tool");
+    expect(typeof result.tool).toBe("object");
+    expect(result.tool).toHaveProperty("feishu.awaitHumanReply");
+  });
+
+  it("plugin returns object with event hook function", async () => {
+    const plugin = (rootEntry as Record<string, unknown>).plugin as (
+      ctx: Record<string, unknown>,
+      _deps?: Record<string, unknown>
+    ) => Promise<Record<string, unknown>>;
+    
+    const ctx = {
+      config: {
+        bridgeIngressUrl: "http://127.0.0.1:4319/plugin-ingress",
+        bridgeSharedSecret: "test-shared-secret-min-16-chars"
+      }
+    };
+
+    const result = await plugin(ctx);
+    
+    expect(result).toHaveProperty("event");
+    expect(typeof result.event).toBe("function");
+  });
+
+  it("plugin returns object with tool.execute.after hook function", async () => {
+    const plugin = (rootEntry as Record<string, unknown>).plugin as (
+      ctx: Record<string, unknown>,
+      _deps?: Record<string, unknown>
+    ) => Promise<Record<string, unknown>>;
+    
+    const ctx = {
+      config: {
+        bridgeIngressUrl: "http://127.0.0.1:4319/plugin-ingress",
+        bridgeSharedSecret: "test-shared-secret-min-16-chars"
+      }
+    };
+
+    const result = await plugin(ctx);
+    
+    expect(result).toHaveProperty("tool.execute.after");
+    expect(typeof result["tool.execute.after"]).toBe("function");
+  });
+});
