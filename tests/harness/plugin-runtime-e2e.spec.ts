@@ -51,7 +51,7 @@ const createBridgeHarness = (storage: StorageDriver = createNodeStorageDriver(":
 };
 
 describe("runtime plugin e2e harness", () => {
-  it("initializes hooks with only v1 tool scope", async () => {
+  it("initializes hooks with tool, event, and tool.execute.after hooks", async () => {
     const hooks = await plugin({
       config: {
         bridgeIngressUrl: "http://127.0.0.1:4319/plugin-ingress",
@@ -60,8 +60,8 @@ describe("runtime plugin e2e harness", () => {
     });
 
     const hookRecord = hooks as Record<string, unknown>;
-    expect(Object.keys(hookRecord)).toEqual(["tool"]);
-    expect(hookRecord.event).toBeUndefined();
+    expect(Object.keys(hookRecord)).toEqual(["tool", "event", "tool.execute.after"]);
+    expect(hookRecord.event).toBeDefined();
     expect(Object.keys((hookRecord.tool as Record<string, unknown>) ?? {})).toEqual([
       FEISHU_AWAIT_HUMAN_REPLY_TOOL_NAME
     ]);
