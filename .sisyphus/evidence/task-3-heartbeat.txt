@@ -1,0 +1,34 @@
+## Task 3 Heartbeat Evidence
+
+### Command: bun vitest run packages/opencode-plugin/src/__tests__/heartbeat.spec.ts
+
+Result: PASS
+
+```
+✓ |packages| packages/opencode-plugin/src/__tests__/heartbeat.spec.ts (7 tests)
+Test Files  1 passed (1)
+Tests  7 passed (7)
+```
+
+### Command: bun run typecheck
+
+Result: FAIL (pre-existing repository errors outside heartbeat changes)
+
+```
+packages/feishu-bridge/src/__tests__/plugin-ingress-schema.spec.ts(185,29): error TS2339
+packages/feishu-bridge/src/__tests__/plugin-ingress-schema.spec.ts(201,29): error TS2339
+packages/feishu-bridge/src/__tests__/plugin-ingress-schema.spec.ts(202,29): error TS2339
+packages/feishu-bridge/src/__tests__/reply-resolution.spec.ts(421,113): error TS2353
+packages/feishu-bridge/src/__tests__/reply-resolution.spec.ts(439,113): error TS2353
+packages/feishu-bridge/src/logger.ts(1,18): error TS2307
+packages/feishu-bridge/src/services/reply-resolution/reply-resolution-service.ts(88,12): error TS2304
+```
+
+### LSP Diagnostics (changed files)
+
+Result: CLEAN
+
+```
+packages/opencode-plugin/src/runtime/heartbeat.ts: No diagnostics found
+packages/opencode-plugin/src/__tests__/heartbeat.spec.ts: No diagnostics found
+```
