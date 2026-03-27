@@ -127,6 +127,16 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
         return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
       }
 
+      if (parsed.operation.operation === "heartbeat") {
+        requestLog?.debug({ event: "plugin_heartbeat", sessionId: parsed.operation.sessionId, uptimeSeconds: parsed.operation.uptimeSeconds }, "plugin ingress: heartbeat");
+        return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
+      }
+
+      if (parsed.operation.operation === "session_event") {
+        requestLog?.info({ event: "plugin_session_event", sessionId: parsed.operation.sessionId, eventType: parsed.operation.eventType, mappedType: parsed.operation.mappedType }, "plugin ingress: session event");
+        return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
+      }
+
       return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
     } catch (error) {
       if (error instanceof ZodError) {

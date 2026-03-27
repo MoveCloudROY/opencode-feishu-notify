@@ -81,6 +81,31 @@ export const createEventAdapter = (deps: EventAdapterDependencies = {}) => {
       };
 
       return mapObservationToV1DomainEvent(observation);
+    },
+
+    fromSessionLifecycleEvent(input: {
+      sessionId: string;
+      eventType: "session.idle" | "session.error";
+      openId: string;
+      observedAt: string;
+      payload?: Record<string, unknown>;
+    }): V1DomainEvent {
+      const statusMap = {
+        "session.idle": "completed" as const,
+        "session.error": "interrupted" as const
+      };
+
+      const status = statusMap[input.eventType];
+
+      const observation: OpenCodeLifecycleObservation = {
+        taskId: input.sessionId,
+        openId: input.openId,
+        status,
+        observedAt: input.observedAt,
+        payload: input.payload ?? {}
+      };
+
+      return mapObservationToV1DomainEvent(observation);
     }
   };
 };

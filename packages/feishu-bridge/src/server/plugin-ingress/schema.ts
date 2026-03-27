@@ -49,6 +49,20 @@ const RegisterPluginOperationSchema = z.object({
   operation: z.literal("register_plugin")
 });
 
+const HeartbeatOperationSchema = z.object({
+  operation: z.literal("heartbeat"),
+  sessionId: z.string().min(1),
+  uptimeSeconds: z.number().int().nonnegative()
+});
+
+const SessionEventOperationSchema = z.object({
+  operation: z.literal("session_event"),
+  sessionId: z.string().min(1),
+  eventType: z.enum(["session.idle", "session.error", "session.created", "session.updated"]),
+  mappedType: z.enum(["task.completed", "task.interrupted"]).optional(),
+  payload: z.record(z.string(), z.unknown()).default({})
+});
+
 export const PluginIngressPayloadSchema = z.object({
   requestId: z.string().min(1),
   sentAt: z.string().datetime(),
@@ -57,8 +71,11 @@ export const PluginIngressPayloadSchema = z.object({
     BindingIngressOperationSchema,
     OutboundIngressOperationSchema,
     PollResolvedReplyOperationSchema,
-    RegisterPluginOperationSchema
+    RegisterPluginOperationSchema,
+    HeartbeatOperationSchema,
+    SessionEventOperationSchema
   ])
 });
 
 export type PluginIngressPayload = z.infer<typeof PluginIngressPayloadSchema>;
+export { HeartbeatOperationSchema, SessionEventOperationSchema };

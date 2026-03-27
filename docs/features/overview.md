@@ -12,6 +12,7 @@
 | 持久化与重启恢复 | SQLite 持久化投递与回复状态，重启后可恢复 | [durability-and-restart.md](durability-and-restart.md) |
 | 本地优先连接 | Plugin 默认连接本地 Bridge，支持远端覆盖 | [local-first-connectivity.md](local-first-connectivity.md) |
 | 测试与 Harness | 离线端到端 harness，无需真实飞书连接 | [testing-and-harness.md](testing-and-harness.md) |
+| Plugin 事件钩子与心跳 | 插件监听 OpenCode 会话事件并定期发送心跳 | [plugin-hooks.md](plugin-hooks.md) |
 
 ## 当前不包含的能力
 

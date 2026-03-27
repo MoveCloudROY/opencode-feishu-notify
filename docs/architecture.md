@@ -22,7 +22,7 @@ OpenCode 侧插件包，采用 **运行时插件 (Runtime Plugin)** 与 **SDK �
 
 - **运行时入口 (`src/index.ts`)**：仅导出 `plugin` 函数，供 OpenCode 运行时通过 `.opencode/plugins/` shim 加载。
 - **SDK 子路径 (`src/sdk/index.ts`)**：导出 `BridgePublisher` 与 `BridgeAwaitHumanReplyClient` 等辅助工具，供集成开发者显式导入。
-- **V1 注册范围**：当前仅注册 `feishu.awaitHumanReply` 工具。任务完成与中断事件的自动投递暂未在运行时插件中实现。
+- **V1 注册范围**：插件注册了 `feishu.awaitHumanReply` 工具、`event` 钩子以及 `tool.execute.after` 钩子。通过监听 `session.idle` 和 `session.error` 事件，插件能够自动将任务完成（`task.completed`）或中断（`task.interrupted`）状态投递至 Bridge。
 - **核心组件**：
   - `BridgePublisher` — 将 v1 Domain Event 签名后 POST 至 Bridge ingress。
   - `BridgeAwaitHumanReplyClient` — 在 `task.awaiting_human_reply` 场景下管理绑定写入与回复轮询。
@@ -46,7 +46,30 @@ Bridge 服务包（以独立进程运行）：
 ## 运行时数据流
 
 ```
-OpenCode (task lifecycle)
+OpenCode (task lifecycle & session events)
+    │
+    ▼
+[packages/opencode-plugin]
+    BridgePublisher.publish(event)          → POST /plugin-ingress (operation: record_outbound_delivery)
+    BridgeAwaitHumanReplyClient             → POST /plugin-ingress (operation: upsert_binding)
+                                            → POST /plugin-ingress (operation: poll_resolved_reply) [轮询]
+    Heartbeat                               → POST /plugin-ingress (operation: heartbeat) [定期]
+    SessionEventHandler                     → POST /plugin-ingress (operation: session_event) [事件触发]
+    │
+    ▼ HTTP (HMAC signed)
+[packages/feishu-bridge] — opencode-bridge start
+    PluginIngressHandler
+        → upsert_binding          → SQLite: bindings
+        → record_outbound_delivery → SQLite: outbound_deliveries
+        → record_inbound_event    → SQLite: inbound_events
+        → poll_resolved_reply     → ReplyResolutionRuntime → SQLite: resolved_replies
+        → heartbeat               → Debug Log
+        → session_event           → Info Log
+    │
+    ▼ 长连接
+[Feishu 飞书]
+    发送消息 → 用户收到通知
+    用户回复 → FeishuLongConnectionRuntime → ReplyAwareLongConnectionReceiver → SQLite
     │
     ▼
 [packages/opencode-plugin]
