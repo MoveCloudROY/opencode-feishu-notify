@@ -1,1 +1,1 @@
-export { plugin } from "../../opencode-plugin/src/index.js";
+export { plugin } from "./runtime/plugin.js";

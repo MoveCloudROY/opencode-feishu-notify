@@ -14,7 +14,7 @@ import {
   computeBridgeIngressSignature,
   createBridgePublisher,
   DEFAULT_BRIDGE_INGRESS_URL
-} from "../../packages/opencode-plugin/src/bridge-publisher.js";
+} from "@feishu-opencode/opencode-feishu-plugin/sdk";
 
 const config = {
   BRIDGE_PLUGIN_SHARED_SECRET: "test-secret-for-e2e",

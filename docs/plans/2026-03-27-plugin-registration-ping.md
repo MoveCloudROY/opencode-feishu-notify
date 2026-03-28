@@ -182,13 +182,13 @@ git commit -m "feat(bridge): handle register_plugin operation and log plugin_con
 ### Task 3: Add plugin-side registration client helper
 
 **Files:**
-- Create: `packages/opencode-plugin/src/runtime/register-plugin.ts`
+- Create: `packages/opencode-feishu-plugin/src/runtime/register-plugin.ts`
 
 This module encapsulates the single HTTP call from plugin → bridge.
 
 **Step 1: Write the failing test**
 
-Create `packages/opencode-plugin/src/__tests__/register-plugin.spec.ts`:
+Create `packages/opencode-feishu-plugin/src/__tests__/register-plugin.spec.ts`:
 
 ```typescript
 import { describe, expect, it, vi } from "vitest";
@@ -248,14 +248,14 @@ describe("sendRegisterPlugin", () => {
 **Step 2: Run test to verify it fails**
 
 ```bash
-bun run test packages/opencode-plugin/src/__tests__/register-plugin.spec.ts
+bun run test packages/opencode-feishu-plugin/src/__tests__/register-plugin.spec.ts
 ```
 
 Expected: FAIL — `register-plugin.ts` does not exist.
 
 **Step 3: Implement `register-plugin.ts`**
 
-Create `packages/opencode-plugin/src/runtime/register-plugin.ts`:
+Create `packages/opencode-feishu-plugin/src/runtime/register-plugin.ts`:
 
 ```typescript
 import { computeBridgeIngressSignature } from "../bridge-publisher.js";
@@ -306,7 +306,7 @@ export const sendRegisterPlugin = async (deps: RegisterPluginDeps): Promise<void
 **Step 4: Run test to verify it passes**
 
 ```bash
-bun run test packages/opencode-plugin/src/__tests__/register-plugin.spec.ts
+bun run test packages/opencode-feishu-plugin/src/__tests__/register-plugin.spec.ts
 ```
 
 Expected: ALL 3 tests PASS.
@@ -314,7 +314,7 @@ Expected: ALL 3 tests PASS.
 **Step 5: Commit**
 
 ```bash
-git add packages/opencode-plugin/src/runtime/register-plugin.ts packages/opencode-plugin/src/__tests__/register-plugin.spec.ts
+git add packages/opencode-feishu-plugin/src/runtime/register-plugin.ts packages/opencode-feishu-plugin/src/__tests__/register-plugin.spec.ts
 git commit -m "feat(plugin): add sendRegisterPlugin helper with non-fatal error handling"
 ```
 
@@ -323,20 +323,20 @@ git commit -m "feat(plugin): add sendRegisterPlugin helper with non-fatal error 
 ### Task 4: Call `sendRegisterPlugin` from `plugin()` entry function
 
 **Files:**
-- Modify: `packages/opencode-plugin/src/runtime/plugin.ts`
-- Modify: `packages/opencode-plugin/src/__tests__/plugin-entry.spec.ts`
+- Modify: `packages/opencode-feishu-plugin/src/runtime/plugin.ts`
+- Modify: `packages/opencode-feishu-plugin/src/__tests__/plugin-entry.spec.ts`
 
 The existing `plugin-entry.spec.ts` test "returns only tool hook and registers exactly feishu.awaitHumanReply" must still pass. We need to verify the test uses a fake/no-op fetch so the real bridge isn't called.
 
 **Step 1: Check the existing plugin-entry spec**
 
-The current test at `packages/opencode-plugin/src/__tests__/plugin-entry.spec.ts` calls `plugin(createPluginInput())` directly. If we add a `fetch` call in `plugin()`, the test will make a real HTTP request to `https://bridge.local/plugin-ingress` (which will fail silently due to our non-fatal design — but it's still a real I/O call in tests, which is bad).
+The current test at `packages/opencode-feishu-plugin/src/__tests__/plugin-entry.spec.ts` calls `plugin(createPluginInput())` directly. If we add a `fetch` call in `plugin()`, the test will make a real HTTP request to `https://bridge.local/plugin-ingress` (which will fail silently due to our non-fatal design — but it's still a real I/O call in tests, which is bad).
 
 We need to inject a fake fetch. The cleanest approach is to extend `PluginInput` to optionally accept a `_fetchImpl` for testing.
 
 **Step 2: Write the new test**
 
-In `packages/opencode-plugin/src/__tests__/plugin-entry.spec.ts`, add a new test to verify the registration ping is sent during plugin startup:
+In `packages/opencode-feishu-plugin/src/__tests__/plugin-entry.spec.ts`, add a new test to verify the registration ping is sent during plugin startup:
 
 ```typescript
 import { vi } from "vitest";
@@ -365,14 +365,14 @@ it("sends a register_plugin ping to bridge on startup", async () => {
 **Step 3: Run test to verify it fails**
 
 ```bash
-bun run test packages/opencode-plugin/src/__tests__/plugin-entry.spec.ts
+bun run test packages/opencode-feishu-plugin/src/__tests__/plugin-entry.spec.ts
 ```
 
 Expected: new test FAILS — `plugin()` currently sends no HTTP requests.
 
 **Step 4: Update `plugin.ts` to call `sendRegisterPlugin`**
 
-Replace the contents of `packages/opencode-plugin/src/runtime/plugin.ts` with:
+Replace the contents of `packages/opencode-feishu-plugin/src/runtime/plugin.ts` with:
 
 ```typescript
 import { FEISHU_AWAIT_HUMAN_REPLY_TOOL_NAME } from "../tools/await-human-reply.js";
@@ -419,7 +419,7 @@ export async function plugin(input: PluginInput): Promise<Hooks> {
 **Step 5: Run the plugin-entry tests**
 
 ```bash
-bun run test packages/opencode-plugin/src/__tests__/plugin-entry.spec.ts
+bun run test packages/opencode-feishu-plugin/src/__tests__/plugin-entry.spec.ts
 ```
 
 Expected: ALL tests PASS (including the existing "returns only tool hook" test, which uses `_fetchImpl` falling back to `undefined` → real fetch → swallowed network error).
@@ -437,7 +437,7 @@ Expected: ALL tests pass.
 **Step 7: Commit**
 
 ```bash
-git add packages/opencode-plugin/src/runtime/plugin.ts packages/opencode-plugin/src/__tests__/plugin-entry.spec.ts
+git add packages/opencode-feishu-plugin/src/runtime/plugin.ts packages/opencode-feishu-plugin/src/__tests__/plugin-entry.spec.ts
 git commit -m "feat(plugin): send register_plugin ping to bridge on startup"
 ```
 

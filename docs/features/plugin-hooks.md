@@ -46,7 +46,7 @@
 
 ## 实现位置
 
-- 插件入口：`packages/opencode-plugin/src/runtime/plugin.ts`
-- 心跳逻辑：`packages/opencode-plugin/src/runtime/heartbeat.ts`
-- 事件处理：`packages/opencode-plugin/src/runtime/session-event-handler.ts`
-- 消息注入：`packages/opencode-plugin/src/runtime/message-injector.ts`
+- 插件入口：`packages/opencode-feishu-plugin/src/runtime/plugin.ts`
+- 心跳逻辑：`packages/opencode-feishu-plugin/src/runtime/heartbeat.ts`
+- 事件处理：`packages/opencode-feishu-plugin/src/runtime/session-event-handler.ts`
+- 消息注入：`packages/opencode-feishu-plugin/src/runtime/message-injector.ts`

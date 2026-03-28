@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { FEISHU_AWAIT_HUMAN_REPLY_TOOL_NAME } from "../../packages/opencode-plugin/src/tools/await-human-reply.js";
-import { plugin } from "../../packages/opencode-plugin/src/runtime/plugin.js";
+import { FEISHU_AWAIT_HUMAN_REPLY_TOOL_NAME } from "../../packages/opencode-feishu-plugin/src/tools/await-human-reply.js";
+import { plugin } from "../../packages/opencode-feishu-plugin/src/runtime/plugin.js";
 import { createBridgeApp } from "../../packages/feishu-bridge/src/app/index.js";
 import { createNodeStorageDriver } from "../../packages/feishu-bridge/src/db/adapters/node-adapter.js";
 import type { StorageDriver } from "../../packages/feishu-bridge/src/db/driver-port.js";

@@ -79,8 +79,8 @@ Feishu 长连接 → Bridge InMemoryLongConnectionRuntime
 
 ## 实现位置
 
-- Plugin 等待客户端：`packages/opencode-plugin/src/tools/bridge-wait-client.ts`
-- Poll 接口定义：`packages/opencode-plugin/src/tools/await-human-reply.ts`
+- Plugin 等待客户端：`packages/opencode-feishu-plugin/src/sdk/bridge-await-human-reply-client.ts`
+- Poll 接口定义：`packages/opencode-feishu-plugin/src/tools/await-human-reply.ts`
 - Bridge ingress 处理：`packages/feishu-bridge/src/server/plugin-ingress/handler.ts`（`poll_resolved_reply` 分支）
 - 回复解析运行时：`packages/feishu-bridge/src/services/reply-resolution/`
 

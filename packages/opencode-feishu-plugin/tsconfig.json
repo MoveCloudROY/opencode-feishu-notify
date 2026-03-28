@@ -9,6 +9,6 @@
     "outDir": "./.typecheck",
     "tsBuildInfoFile": "./.typecheck/tsconfig.tsbuildinfo"
   },
-  "references": [{ "path": "../shared" }, { "path": "../opencode-plugin" }],
-  "include": ["src/**/*.ts", "../opencode-plugin/src/**/*.ts"]
+  "references": [{ "path": "../shared" }],
+  "include": ["src/**/*.ts"]
 }

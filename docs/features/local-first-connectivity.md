@@ -12,7 +12,7 @@ Plugin 的默认 Bridge ingress 地址硬编码为：
 http://127.0.0.1:4319/plugin-ingress
 ```
 
-这个默认值定义在 `packages/opencode-plugin/src/bridge-publisher.ts`：
+这个默认值定义在 `packages/opencode-feishu-plugin/src/sdk/bridge-publisher.ts`：
 
 ```typescript
 export const DEFAULT_BRIDGE_INGRESS_URL = "http://127.0.0.1:4319/plugin-ingress";
@@ -25,7 +25,7 @@ export const DEFAULT_BRIDGE_INGRESS_URL = "http://127.0.0.1:4319/plugin-ingress"
 在 Plugin 初始化时，通过 `bridgeIngressUrl` 参数覆盖默认地址：
 
 ```typescript
-import { createBridgePublisher } from "@feishu-opencode/opencode-plugin";
+import { createBridgePublisher } from "@feishu-opencode/opencode-feishu-plugin/sdk";
 
 const publisher = createBridgePublisher({
   bridgeSharedSecret: "your-shared-secret",
@@ -36,9 +36,9 @@ const publisher = createBridgePublisher({
 等待回复客户端同样支持覆盖：
 
 ```typescript
-import { createBridgeAwaitHumanReplyClient } from "@feishu-opencode/opencode-plugin";
+import { createBridgeWaitClient } from "@feishu-opencode/opencode-feishu-plugin/sdk";
 
-const client = createBridgeAwaitHumanReplyClient({
+const client = createBridgeWaitClient({
   bridgeSharedSecret: "your-shared-secret",
   bridgeIngressUrl: "https://bridge.example.com/plugin-ingress"
 });
@@ -65,6 +65,6 @@ Bridge 默认监听 `127.0.0.1:4319`。当前版本中，监听地址**不支持
 
 ## 实现位置
 
-- 默认 URL 常量：`packages/opencode-plugin/src/bridge-publisher.ts`（`DEFAULT_BRIDGE_INGRESS_URL`）
-- 等待客户端：`packages/opencode-plugin/src/tools/bridge-wait-client.ts`
+- 默认 URL 常量：`packages/opencode-feishu-plugin/src/sdk/bridge-publisher.ts`（`DEFAULT_BRIDGE_INGRESS_URL`）
+- 等待客户端：`packages/opencode-feishu-plugin/src/sdk/bridge-await-human-reply-client.ts`
 - Bridge HTTP host 绑定：`packages/feishu-bridge/src/server/http-host.ts`

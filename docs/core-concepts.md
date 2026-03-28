@@ -4,7 +4,7 @@
 
 ## Plugin
 
-**Plugin**（`packages/opencode-plugin`）是 OpenCode 侧的集成模块。它作为 **运行时插件 (Runtime Plugin)** 被 OpenCode 加载，负责：
+**Plugin**（`packages/opencode-feishu-plugin`）是 OpenCode 侧的集成模块。它作为 **运行时插件 (Runtime Plugin)** 被 OpenCode 加载，负责：
 
 - **注册工具**：在 OpenCode 运行时注册 `feishu.awaitHumanReply` 工具。
 - **事件投递**：将任务生命周期事件序列化为 v1 Domain Event，通过 HMAC 签名后投递至 Bridge。
@@ -12,7 +12,7 @@
 
 ### 加载机制
 
-Plugin 通过 `.opencode/plugins/` 目录下的 shim 文件（如 `feishu-opencode-plugin.ts`）被 OpenCode 自动加载。OpenCode 加载器会遍历该模块导出的所有函数并执行。为了确保加载器仅执行插件入口，`packages/opencode-plugin` 的根入口仅导出 `plugin` 函数。
+Plugin 通过 `.opencode/plugins/` 目录下的 shim 文件（如 `feishu-opencode-plugin.ts`）被 OpenCode 自动加载。OpenCode 加载器会遍历该模块导出的所有函数并执行。为了确保加载器仅执行插件入口，`packages/opencode-feishu-plugin` 的根入口仅导出 `plugin` 函数。
 
 Plugin 默认连接本地 Bridge（`http://127.0.0.1:4319/plugin-ingress`），可通过 `bridgeIngressUrl` 参数覆盖。
 

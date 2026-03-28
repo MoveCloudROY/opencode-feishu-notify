@@ -68,7 +68,7 @@ HMAC-SHA256(sharedSecret, "${timestamp}.${rawBody}")
 
 ## 实现位置
 
-- Plugin 侧：`packages/opencode-plugin/src/bridge-publisher.ts`
+- Plugin 侧：`packages/opencode-feishu-plugin/src/sdk/bridge-publisher.ts`
 - Bridge 侧：`packages/feishu-bridge/src/server/plugin-ingress/handler.ts`（`record_outbound_delivery` 分支）
 - 共享契约：`packages/shared/src/v1/contracts.ts`
 

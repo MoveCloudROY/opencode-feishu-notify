@@ -1,9 +1,14 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 type RequiredDoc = {
   path: string;
   headings: readonly string[];
+};
+
+type RequiredContent = {
+  path: string;
+  strings: readonly string[];
 };
 
 export const REQUIRED_DOCS: readonly RequiredDoc[] = [
@@ -43,6 +48,19 @@ export const REQUIRED_DOCS: readonly RequiredDoc[] = [
   }
 ] as const;
 
+export const REQUIRED_CONTENT: readonly RequiredContent[] = [
+  {
+    path: "README.md",
+    strings: [
+      "feishu.awaitHumanReply",
+      "feishu.awaitSelection",
+      "permission.ask",
+      "session_event",
+      "feishuOpenId"
+    ]
+  }
+] as const;
+
 const toLineSet = (markdown: string): Set<string> => {
   return new Set(markdown.split(/\r?\n/).map((line) => line.trim()));
 };
@@ -65,6 +83,64 @@ export const validateDocs = async (rootDir: string): Promise<string[]> => {
     for (const heading of requiredDoc.headings) {
       if (!lines.has(heading)) {
         errors.push(`Missing heading in ${requiredDoc.path}: ${heading}`);
+      }
+    }
+
+  }
+
+  for (const req of REQUIRED_CONTENT) {
+    const fullPath = resolve(rootDir, req.path);
+    let content: string;
+
+    try {
+      content = await readFile(fullPath, "utf8");
+    } catch {
+      errors.push(`Missing required docs file: ${req.path}`);
+      continue;
+    }
+
+    for (const str of req.strings) {
+      if (!content.includes(str)) {
+        errors.push(`Missing required string in ${req.path}: ${str}`);
+      }
+    }
+  }
+
+  const BANNED_CONTENT_PATTERNS = [
+    ["@feishu-opencode", "opencode-plugin"].join("/"),
+    ["packages", "opencode-plugin"].join("/")
+  ] as const;
+  const BANNED_CONTENT_EXCLUDES = [
+    "tests/docs/"
+  ] as const;
+
+  const walkDir = async (dir: string): Promise<string[]> => {
+    const files: string[] = [];
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (entry.name === "node_modules" || entry.name === ".git" || entry.name === ".sisyphus") {
+          continue;
+        }
+        files.push(...(await walkDir(fullPath)));
+      } else if (/\.(ts|tsx|js|json|md)$/.test(entry.name)) {
+        files.push(fullPath);
+      }
+    }
+    return files;
+  };
+
+  const allFiles = await walkDir(rootDir);
+  for (const filePath of allFiles) {
+    const rel = filePath.replace(rootDir + "/", "");
+    if (BANNED_CONTENT_EXCLUDES.some((exc) => rel.startsWith(exc))) {
+      continue;
+    }
+    const content = await readFile(filePath, "utf8");
+    for (const banned of BANNED_CONTENT_PATTERNS) {
+      if (content.includes(banned)) {
+        errors.push(`Stale package name "${banned}" found in ${rel}`);
       }
     }
   }

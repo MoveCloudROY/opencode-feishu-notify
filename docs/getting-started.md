@@ -18,7 +18,7 @@ cd opencode-notify
 bun install
 ```
 
-`bun install` 会安装 monorepo 根目录及所有 workspace 包（`packages/shared`、`packages/opencode-plugin`、`packages/feishu-bridge`）的依赖。
+`bun install` 会安装 monorepo 根目录及所有 workspace 包（`packages/shared`、`packages/opencode-feishu-plugin`、`packages/feishu-bridge`）的依赖。
 
 ## 构建
 

@@ -8,7 +8,6 @@
     "./sdk": "./src/sdk/index.ts"
   },
   "dependencies": {
-    "@feishu-opencode/opencode-plugin": "workspace:*",
     "@feishu-opencode/shared": "workspace:*"
   }
 }

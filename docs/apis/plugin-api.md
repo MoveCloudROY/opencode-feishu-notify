@@ -1,13 +1,13 @@
 # Plugin API
 
-`packages/opencode-plugin` 提供了两种使用模式：**运行时插件 (Runtime Plugin)** 和 **SDK 辅助工具 (SDK Helpers)**。
+`packages/opencode-feishu-plugin` 提供了两种使用模式：**运行时插件 (Runtime Plugin)** 和 **SDK 辅助工具 (SDK Helpers)**。
 
 ## 运行时插件 vs SDK
 
 | 模式 | 加载方式 | 核心功能 |
 |---|---|---|
 | **运行时插件** | 由 OpenCode 通过 `.opencode/plugins/` 自动加载 | 注册 `feishu.awaitHumanReply` 工具 |
-| **SDK 辅助工具** | 从 `@feishu-opencode/opencode-plugin/sdk` 显式导入 | 提供 `BridgePublisher` 与 `BridgeAwaitHumanReplyClient` |
+| **SDK 辅助工具** | 从 `@feishu-opencode/opencode-feishu-plugin/sdk` 显式导入 | 提供 `BridgePublisher` 与 `BridgeWaitClient` |
 
 ### 运行时插件 (Runtime Plugin)
 
@@ -25,8 +25,8 @@
 ```typescript
 import { 
   createBridgePublisher, 
-  createBridgeAwaitHumanReplyClient 
-} from "@feishu-opencode/opencode-plugin/sdk";
+  createBridgeWaitClient 
+} from "@feishu-opencode/opencode-feishu-plugin/sdk";
 ```
 
 ## BridgePublisher
@@ -36,7 +36,7 @@ import {
 ### 创建实例
 
 ```typescript
-import { createBridgePublisher } from "@feishu-opencode/opencode-plugin/sdk";
+import { createBridgePublisher } from "@feishu-opencode/opencode-feishu-plugin/sdk";
 
 const publisher = createBridgePublisher({
   // bridgeSharedSecret: "your-secret-min-16-chars",  // 可选：不传时回退读取 BRIDGE_PLUGIN_SHARED_SECRET
@@ -76,16 +76,16 @@ const result = await publisher.publish(event);
 }
 ```
 
-## BridgeAwaitHumanReplyClient
+## BridgeWaitClient
 
 用于在 `task.awaiting_human_reply` 场景下管理等待绑定与回复轮询。
 
 ### 创建实例
 
 ```typescript
-import { createBridgeAwaitHumanReplyClient } from "@feishu-opencode/opencode-plugin/sdk";
+import { createBridgeWaitClient } from "@feishu-opencode/opencode-feishu-plugin/sdk";
 
-const client = createBridgeAwaitHumanReplyClient({
+const client = createBridgeWaitClient({
   // bridgeSharedSecret: "your-secret-min-16-chars",  // 可选：不传时回退读取 BRIDGE_PLUGIN_SHARED_SECRET
   bridgeIngressUrl: "http://127.0.0.1:4319/plugin-ingress",  // 可选
   // fetchImpl?: typeof fetch
@@ -148,9 +148,9 @@ Bridge 返回非 `200` 时抛出异常。
 
 ## 实现位置
 
-- `packages/opencode-plugin/src/bridge-publisher.ts`
-- `packages/opencode-plugin/src/tools/bridge-wait-client.ts`
-- `packages/opencode-plugin/src/tools/await-human-reply.ts`（接口类型定义）
+- `packages/opencode-feishu-plugin/src/sdk/bridge-publisher.ts`
+- `packages/opencode-feishu-plugin/src/sdk/bridge-await-human-reply-client.ts`
+- `packages/opencode-feishu-plugin/src/tools/await-human-reply.ts`（接口类型定义）
 
 ## 迁移与快速上手
 
@@ -158,9 +158,9 @@ Bridge 返回非 `200` 时抛出异常。
 
 1. **创建 Shim 文件**：在 OpenCode 项目根目录创建 `.opencode/plugins/feishu-opencode-plugin.ts`：
    ```typescript
-   export { plugin } from "@feishu-opencode/opencode-plugin";
+   export { plugin } from "@feishu-opencode/opencode-feishu-plugin";
    ```
-   *注：本地开发时可直接指向源码路径 `packages/opencode-plugin/src/index.js`。*
+   *注：本地开发时可直接指向源码路径 `packages/opencode-feishu-plugin/src/index.js`。*
 2. **配置参数**：在 `.opencode/opencode.json` 中配置 Bridge 连接信息：
    ```json
    {
@@ -174,12 +174,11 @@ Bridge 返回非 `200` 时抛出异常。
      }
    }
    ```
-3. **V1 限制**：当前版本仅提供 `feishu.awaitHumanReply` 工具。任务完成或中断事件的自动投递暂未在运行时插件中实现。
+3. **V1 能力范围**：当前版本已支持 `feishu.awaitHumanReply`、`feishu.awaitSelection`、`permission.ask`、事件钩子（含 `session.idle`/`session.error` 触发的生命周期投递）以及插件心跳机制。
 
 ### SDK 消费者 (如何使用辅助 API)
 
-1. **子路径导入**：所有辅助 API 必须从 `@feishu-opencode/opencode-plugin/sdk` 导入。直接从包根路径导入将无法获取这些工具。
+1. **子路径导入**：所有辅助 API 必须从 `@feishu-opencode/opencode-feishu-plugin/sdk` 导入。直接从包根路径导入将无法获取这些工具。
 2. **核心工具**：
    - `createBridgePublisher`：手动投递任务生命周期事件。
-   - `createBridgeAwaitHumanReplyClient`：管理等待绑定与回复轮询。
-],op:
+   - `createBridgeWaitClient`：管理等待绑定与回复轮询。

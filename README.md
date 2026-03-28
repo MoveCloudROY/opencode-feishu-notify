@@ -90,9 +90,9 @@ Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`
 
 1. **创建插件 Shim**：在 OpenCode 项目根目录创建 `.opencode/plugins/feishu-opencode-plugin.ts`，并导出插件入口：
    ```typescript
-   export { plugin } from "/path/to/opencode-notify/packages/opencode-plugin/src/index.js";
+   export { plugin } from "/path/to/opencode-notify/packages/opencode-feishu-plugin/src/index.js";
    ```
-   OpenCode 运行时会自动加载 `.opencode/plugins/` 目录下所有导出的函数。由于 `packages/opencode-plugin` 的根入口仅导出 `plugin` 函数，这确保了运行时环境的纯净。
+   OpenCode 运行时会自动加载 `.opencode/plugins/` 目录下所有导出的函数。由于 `packages/opencode-feishu-plugin` 的根入口仅导出 `plugin` 函数，这确保了运行时环境的纯净。
 2. **配置插件参数**：在 `.opencode/opencode.json` 中配置插件所需的 Bridge 连接信息：
    ```json
    {
@@ -107,7 +107,7 @@ Bridge 还提供会话测试子命令，用于在离线场景下模拟测试（`
    }
    ```
    *注：推荐通过环境变量 `BRIDGE_PLUGIN_SHARED_SECRET` 统一配置密钥；若在 `config` 中显式传入 `bridgeSharedSecret`，则以显式参数优先。*
-3. **V1 运行范围**：当前版本已实现完整的插件钩子结构。插件注册了 `feishu.awaitHumanReply` 工具、`event` 钩子以及 `tool.execute.after` 钩子。通过监听 `session.idle` 和 `session.error` 事件，插件能够自动将任务完成（`task.completed`）或中断（`task.interrupted`）状态投递至 Bridge，并触发飞书通知。此外，插件还包含心跳机制以维持连接状态。
+3. **V1 运行范围**：当前版本已实现完整的插件钩子结构。插件注册了 `feishu.awaitHumanReply` 工具、`event` 钩子以及 `tool.execute.after` 钩子。通过监听 `session.idle` 和 `session.error` 事件，插件能够自动将任务完成（`task.completed`）或中断（`task.interrupted`）状态投递至 Bridge，并触发飞书通知。此外，插件还包含心跳机制以维持连接状态。会话交互场景中可通过 `permission.ask`、`feishu.awaitSelection` 与 `session_event` 协议协同，推荐在插件配置中显式传入 `feishuOpenId`（未传时回退 `BRIDGE_FEISHU_OPEN_ID`）。
 
 ### Step 4: 验证链路
 
@@ -138,7 +138,7 @@ bun run build:bridge  # 构建 Bridge CLI（输出至 dist/）
 | 目录 | 说明 |
 |---|---|
 | `packages/shared` | v1 领域契约与映射工具 |
-| `packages/opencode-plugin` | OpenCode 插件 |
+| `packages/opencode-feishu-plugin` | OpenCode 插件 |
 | `packages/feishu-bridge` | Bridge 服务（CLI、SQLite、ingress 鉴权） |
 | `tests/harness` | OpenCode↔Bridge、Feishu↔Bridge 离线端到端模拟 |
 | `tests/workspace` | Workspace 级 smoke 测试 |

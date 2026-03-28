@@ -16,7 +16,7 @@
 - 提供 `assertSingleActiveAwaitingHumanTask` 守卫——每个 `open_id` 最多一条活跃等待记录
 - 提供 fixture 集与状态映射工具
 
-### `packages/opencode-plugin`
+### `packages/opencode-feishu-plugin`
 
 OpenCode 侧插件包，采用 **运行时插件 (Runtime Plugin)** 与 **SDK 辅助工具 (SDK Helpers)** 分离的架构：
 
@@ -49,7 +49,7 @@ Bridge 服务包（以独立进程运行）：
 OpenCode (task lifecycle & session events)
     │
     ▼
-[packages/opencode-plugin]
+[packages/opencode-feishu-plugin]
     BridgePublisher.publish(event)          → POST /plugin-ingress (operation: record_outbound_delivery)
     BridgeAwaitHumanReplyClient             → POST /plugin-ingress (operation: upsert_binding)
                                             → POST /plugin-ingress (operation: poll_resolved_reply) [轮询]
@@ -72,7 +72,7 @@ OpenCode (task lifecycle & session events)
     用户回复 → FeishuLongConnectionRuntime → ReplyAwareLongConnectionReceiver → SQLite
     │
     ▼
-[packages/opencode-plugin]
+[packages/opencode-feishu-plugin]
     BridgePublisher.publish(event)          → POST /plugin-ingress (operation: record_outbound_delivery)
     BridgeAwaitHumanReplyClient             → POST /plugin-ingress (operation: upsert_binding)
                                             → POST /plugin-ingress (operation: poll_resolved_reply) [轮询]
