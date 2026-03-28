@@ -8,8 +8,8 @@ export default defineWorkspace([
     resolve: {
       alias: {
         "@feishu-opencode/shared": `${rootDir}/packages/shared/src/index.ts`,
-        "@feishu-opencode/opencode-plugin/sdk": `${rootDir}/packages/opencode-plugin/src/sdk/index.ts`,
-        "@feishu-opencode/opencode-plugin": `${rootDir}/packages/opencode-plugin/src/index.ts`,
+        "@feishu-opencode/opencode-feishu-plugin/sdk": `${rootDir}/packages/opencode-feishu-plugin/src/sdk/index.ts`,
+        "@feishu-opencode/opencode-feishu-plugin": `${rootDir}/packages/opencode-feishu-plugin/src/index.ts`,
         "@feishu-opencode/feishu-bridge": `${rootDir}/packages/feishu-bridge/src/index.ts`
       }
     },

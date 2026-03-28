@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { getBridgeWorkspaceSurface } from "@feishu-opencode/feishu-bridge";
-import { getPluginWorkspaceSurface } from "@feishu-opencode/opencode-plugin/sdk";
+import { getPluginWorkspaceSurface } from "@feishu-opencode/opencode-feishu-plugin/sdk";
 import { SHARED_WORKSPACE_MARKER } from "@feishu-opencode/shared";
 
 describe("workspace bootstrap", () => {
   it("resolves cross-package imports", () => {
     expect(SHARED_WORKSPACE_MARKER).toBe("shared");
-    expect(getPluginWorkspaceSurface()).toEqual({ source: "opencode-plugin" });
+    expect(getPluginWorkspaceSurface()).toEqual({ source: "opencode-feishu-plugin" });
     expect(getBridgeWorkspaceSurface()).toEqual({ source: "feishu-bridge" });
   });
 

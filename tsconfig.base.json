@@ -14,8 +14,8 @@
     "baseUrl": ".",
     "paths": {
       "@feishu-opencode/shared": ["packages/shared/src/index.ts"],
-      "@feishu-opencode/opencode-plugin": ["packages/opencode-plugin/src/index.ts"],
-      "@feishu-opencode/opencode-plugin/sdk": ["packages/opencode-plugin/src/sdk/index.ts"],
+      "@feishu-opencode/opencode-feishu-plugin": ["packages/opencode-feishu-plugin/src/index.ts"],
+      "@feishu-opencode/opencode-feishu-plugin/sdk": ["packages/opencode-feishu-plugin/src/sdk/index.ts"],
       "@feishu-opencode/feishu-bridge": ["packages/feishu-bridge/src/index.ts"]
     }
   }

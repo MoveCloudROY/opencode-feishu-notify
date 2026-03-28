@@ -1,0 +1,14 @@
+{
+  "name": "@feishu-opencode/opencode-feishu-plugin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sdk": "./src/sdk/index.ts"
+  },
+  "dependencies": {
+    "@feishu-opencode/opencode-plugin": "workspace:*",
+    "@feishu-opencode/shared": "workspace:*"
+  }
+}

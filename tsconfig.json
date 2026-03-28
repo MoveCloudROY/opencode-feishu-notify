@@ -2,7 +2,7 @@
   "files": [],
   "references": [
     { "path": "./packages/shared" },
-    { "path": "./packages/opencode-plugin" },
+    { "path": "./packages/opencode-feishu-plugin" },
     { "path": "./packages/feishu-bridge" },
     { "path": "./tests/docs" },
     { "path": "./tests/workspace" },

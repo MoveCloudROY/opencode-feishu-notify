@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "..",
+    "outDir": "./.typecheck",
+    "tsBuildInfoFile": "./.typecheck/tsconfig.tsbuildinfo"
+  },
+  "references": [{ "path": "../shared" }, { "path": "../opencode-plugin" }],
+  "include": ["src/**/*.ts", "../opencode-plugin/src/**/*.ts"]
+}

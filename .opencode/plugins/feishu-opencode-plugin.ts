@@ -1,1 +1,1 @@
-export { plugin } from "../../packages/opencode-plugin/src/index.js";
+export { plugin } from "../../packages/opencode-feishu-plugin/src/index.js";
