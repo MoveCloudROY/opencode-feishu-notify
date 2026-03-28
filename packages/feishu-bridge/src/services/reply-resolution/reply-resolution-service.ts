@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import type { BridgeLogger } from "../../logger.js";
 import type { BindingRecord } from "../../db/contracts.js";
 import type { NormalizedInboundReply } from "../inbound/index.js";
-
 const AwaitingPromptAnchorSchema = z.object({
   openId: z.string().min(1),
   providerMessageId: z.string().min(1),

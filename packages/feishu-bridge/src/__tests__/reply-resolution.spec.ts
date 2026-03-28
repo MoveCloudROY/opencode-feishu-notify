@@ -418,7 +418,7 @@ describe("reply resolution logging", () => {
     };
     const { logger, calls } = makeLogCapture();
     const service = createReplyResolutionService({ store, logger });
-    service.consumeNormalizedReply({ sourceEventType: "im.message.receive_v1", dedupeKey: "d1", openId: "ou_1", taskId: "t1", correlationId: "c1", receivedAt: "2026-03-26T10:00:00.000Z", body: {} });
+    service.consumeNormalizedReply({ sourceEventType: "im.message.receive_v1", dedupeKey: "d1", openId: "ou_1", receivedAt: "2026-03-26T10:00:00.000Z", body: {} });
     expect(calls.some((c) => c.level === "info" && String(c.obj["event"] ?? "").includes("accepted"))).toBe(true);
   });
 
@@ -436,7 +436,7 @@ describe("reply resolution logging", () => {
     };
     const { logger, calls } = makeLogCapture();
     const service = createReplyResolutionService({ store, logger });
-    service.consumeNormalizedReply({ sourceEventType: "im.message.receive_v1", dedupeKey: "d1", openId: "ou_1", taskId: "t1", correlationId: "c1", receivedAt: "2026-03-26T10:00:00.000Z", body: {} });
+    service.consumeNormalizedReply({ sourceEventType: "im.message.receive_v1", dedupeKey: "d1", openId: "ou_1", receivedAt: "2026-03-26T10:00:00.000Z", body: {} });
     expect(calls.some((c) => c.level === "info" && String(c.obj["reason"] ?? "").includes("duplicate"))).toBe(true);
   });
 });

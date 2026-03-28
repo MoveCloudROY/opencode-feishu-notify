@@ -22,6 +22,7 @@
   "dependencies": {
     "@larksuiteoapi/node-sdk": "^1.59.0",
     "better-sqlite3": "*",
+    "pino": "*",
     "ws": "*",
     "zod": "^4.1.11"
   },
