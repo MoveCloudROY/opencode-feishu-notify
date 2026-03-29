@@ -29,7 +29,7 @@ type WaitToolContext = {
 export const createWaitTool = (deps: WaitToolDependencies) => {
   return {
     description: "Wait for a human to reply in Feishu before continuing",
-    args: WaitToolArgsSchema,
+    args: WaitToolArgsSchema.shape,
     async execute(args: WaitToolArgs, context: WaitToolContext): Promise<string> {
       const now = deps.now ?? (() => new Date());
       const { taskId, observedAt, expiresAt, correlationId } = resolveRuntimeWrapperInputs({

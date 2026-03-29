@@ -7,7 +7,7 @@ import { createSessionEventHandler } from "./session-event-handler.js";
 import { createWaitTool } from "./wait-tool.js";
 
 type PluginContext = {
-  config: Record<string, string>;
+  config?: Record<string, string>;
   _fetchImpl?: typeof fetch;
   client?: {
     session: {
@@ -46,10 +46,10 @@ export async function plugin(ctx: PluginContext, _deps?: PluginDeps): Promise<Ho
   const logger = _deps?.logger ?? createNoopLogger();
 
   const config = resolvePluginConfig({
-    bridgeIngressUrl: ctx.config.bridgeIngressUrl,
-    bridgeSharedSecret: ctx.config.bridgeSharedSecret,
-    feishuOpenId: ctx.config.feishuOpenId,
-    openId: ctx.config.openId,
+    bridgeIngressUrl: ctx.config?.bridgeIngressUrl,
+    bridgeSharedSecret: ctx.config?.bridgeSharedSecret,
+    feishuOpenId: ctx.config?.feishuOpenId,
+    openId: ctx.config?.openId,
     env: process.env
   });
 
