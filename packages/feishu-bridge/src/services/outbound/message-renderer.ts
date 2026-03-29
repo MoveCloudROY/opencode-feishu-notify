@@ -376,12 +376,14 @@ export const renderAuthorizationCardAckResponse = (
 const isSupportedEvent = (
   event: V1DomainEvent
 ): event is V1DomainEvent & {
-  type: "task.completed" | "task.interrupted" | "task.awaiting_human_reply";
+  type: "task.completed" | "task.interrupted" | "task.awaiting_human_reply" | "question.asked" | "permission.asked";
 } => {
   return (
     event.type === "task.completed" ||
     event.type === "task.interrupted" ||
-    event.type === "task.awaiting_human_reply"
+    event.type === "task.awaiting_human_reply" ||
+    event.type === "question.asked" ||
+    event.type === "permission.asked"
   );
 };
 
@@ -406,6 +408,36 @@ export const renderFeishuMessageForEvent = (event: V1DomainEvent): RenderedFeish
 
   if (event.type === "task.interrupted") {
     const text = renderInterruptedText(event);
+    return {
+      event,
+      previewText: text,
+      request: {
+        receiveIdType: "open_id",
+        receiveId: event.openId,
+        msgType: "text",
+        content: stringifyTextContent(text)
+      }
+    };
+  }
+
+  if (event.type === "question.asked") {
+    const prompt = safeString(event.payload.prompt) ?? "Task is waiting for your input.";
+    const text = `Task ${event.taskId} needs your input: ${prompt}`;
+    return {
+      event,
+      previewText: text,
+      request: {
+        receiveIdType: "open_id",
+        receiveId: event.openId,
+        msgType: "text",
+        content: stringifyTextContent(text)
+      }
+    };
+  }
+
+  if (event.type === "permission.asked") {
+    const operation = safeString(event.payload.operation) ?? "an operation";
+    const text = `Task ${event.taskId} requests permission for: ${operation}`;
     return {
       event,
       previewText: text,

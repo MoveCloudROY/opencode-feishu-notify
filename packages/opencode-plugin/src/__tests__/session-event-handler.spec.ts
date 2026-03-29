@@ -199,7 +199,7 @@ describe("session event handler", () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 
-  it("question.asked sends session_event without mappedType (1 fetch)", async () => {
+  it("question.asked sends session_event then record_outbound_delivery", async () => {
     const fetchImpl = vi.fn<typeof fetch>(
       async () => new Response(JSON.stringify({ accepted: true }), { status: 202 })
     );
@@ -217,17 +217,24 @@ describe("session event handler", () => {
       properties: { id: "q_123", sessionID: "session-q-123", questions: [] }
     });
 
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [, init] = fetchImpl.mock.calls[0]!;
-    const body = JSON.parse((init as RequestInit).body as string) as {
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [, firstInit] = fetchImpl.mock.calls[0]!;
+    const firstBody = JSON.parse((firstInit as RequestInit).body as string) as {
       operation: { operation: string; eventType: string; mappedType?: string };
     };
-    expect(body.operation.operation).toBe("session_event");
-    expect(body.operation.eventType).toBe("question.asked");
-    expect(body.operation.mappedType).toBeUndefined();
+    expect(firstBody.operation.operation).toBe("session_event");
+    expect(firstBody.operation.eventType).toBe("question.asked");
+    expect(firstBody.operation.mappedType).toBeUndefined();
+
+    const [, secondInit] = fetchImpl.mock.calls[1]!;
+    const secondBody = JSON.parse((secondInit as RequestInit).body as string) as {
+      operation: { operation: string; outboundDelivery: { eventType: string } };
+    };
+    expect(secondBody.operation.operation).toBe("record_outbound_delivery");
+    expect(secondBody.operation.outboundDelivery.eventType).toBe("question.asked");
   });
 
-  it("permission.asked sends session_event without mappedType (1 fetch)", async () => {
+  it("permission.asked sends session_event then record_outbound_delivery", async () => {
     const fetchImpl = vi.fn<typeof fetch>(
       async () => new Response(JSON.stringify({ accepted: true }), { status: 202 })
     );
@@ -245,13 +252,20 @@ describe("session event handler", () => {
       properties: { id: "p_456", sessionID: "session-p-456", permission: "fs:read" }
     });
 
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [, init] = fetchImpl.mock.calls[0]!;
-    const body = JSON.parse((init as RequestInit).body as string) as {
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [, firstInit] = fetchImpl.mock.calls[0]!;
+    const firstBody = JSON.parse((firstInit as RequestInit).body as string) as {
       operation: { operation: string; eventType: string; mappedType?: string };
     };
-    expect(body.operation.operation).toBe("session_event");
-    expect(body.operation.eventType).toBe("permission.asked");
-    expect(body.operation.mappedType).toBeUndefined();
+    expect(firstBody.operation.operation).toBe("session_event");
+    expect(firstBody.operation.eventType).toBe("permission.asked");
+    expect(firstBody.operation.mappedType).toBeUndefined();
+
+    const [, secondInit] = fetchImpl.mock.calls[1]!;
+    const secondBody = JSON.parse((secondInit as RequestInit).body as string) as {
+      operation: { operation: string; outboundDelivery: { eventType: string } };
+    };
+    expect(secondBody.operation.operation).toBe("record_outbound_delivery");
+    expect(secondBody.operation.outboundDelivery.eventType).toBe("permission.asked");
   });
 });

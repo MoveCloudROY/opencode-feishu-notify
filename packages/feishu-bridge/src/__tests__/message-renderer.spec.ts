@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EXPECTED_V1_DOMAIN_EVENT_FIXTURES } from "../../../shared/src/v1/fixtures.js";
+import { ALL_V1_DOMAIN_EVENT_FIXTURES } from "../../../shared/src/v1/fixtures.js";
 
 import {
   renderFeishuMessageForEvent,
@@ -17,8 +17,8 @@ import {
   type SessionSelectionCardMessage,
   type SelectionResult,
 } from "../services/outbound/message-renderer.js";
-const getFixtureEvent = (type: (typeof EXPECTED_V1_DOMAIN_EVENT_FIXTURES)[number]["type"]) => {
-  const event = EXPECTED_V1_DOMAIN_EVENT_FIXTURES.find((item) => item.type === type);
+const getFixtureEvent = (type: (typeof ALL_V1_DOMAIN_EVENT_FIXTURES)[number]["type"]) => {
+  const event = ALL_V1_DOMAIN_EVENT_FIXTURES.find((item) => item.type === type);
   if (!event) {
     throw new Error(`Missing fixture event for type=${type}`);
   }
@@ -63,6 +63,30 @@ describe("renderFeishuMessageForEvent", () => {
       taskId: "task-awaiting",
       openId: "ou_123"
     });
+  });
+
+  it("renders question.asked as text message with prompt", () => {
+    const rendered = renderFeishuMessageForEvent(getFixtureEvent("question.asked"));
+
+    expect(rendered).not.toBeNull();
+    expect(rendered?.request.receiveIdType).toBe("open_id");
+    expect(rendered?.request.receiveId).toBe("ou_123");
+    expect(rendered?.request.msgType).toBe("text");
+    const content = JSON.parse(rendered?.request.content ?? "{}") as { text: string };
+    expect(content.text).toContain("task-question");
+    expect(content.text).toContain("Which option?");
+  });
+
+  it("renders permission.asked as text message with operation", () => {
+    const rendered = renderFeishuMessageForEvent(getFixtureEvent("permission.asked"));
+
+    expect(rendered).not.toBeNull();
+    expect(rendered?.request.receiveIdType).toBe("open_id");
+    expect(rendered?.request.receiveId).toBe("ou_123");
+    expect(rendered?.request.msgType).toBe("text");
+    const content = JSON.parse(rendered?.request.content ?? "{}") as { text: string };
+    expect(content.text).toContain("task-permission");
+    expect(content.text).toContain("fs:write");
   });
 
   it("skips unsupported domain events", () => {

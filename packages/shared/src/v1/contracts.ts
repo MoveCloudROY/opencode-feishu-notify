@@ -6,7 +6,9 @@ export const V1_DOMAIN_EVENT_TYPES = [
   "task.completed",
   "task.interrupted",
   "task.awaiting_human_reply",
-  "task.reply_received"
+  "task.reply_received",
+  "question.asked",
+  "permission.asked"
 ] as const;
 
 export const V1DomainEventTypeSchema = z.enum(V1_DOMAIN_EVENT_TYPES);

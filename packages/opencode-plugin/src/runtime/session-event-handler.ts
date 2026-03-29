@@ -137,6 +137,15 @@ export const createSessionEventHandler = (deps: SessionEventHandlerDeps) => {
             payload
           });
           await publisher.publish(domainEvent);
+        } else if (event.type === "question.asked" || event.type === "permission.asked") {
+          const domainEvent = {
+            type: event.type as "question.asked" | "permission.asked",
+            taskId: sessionId,
+            openId: deps.defaultOpenId,
+            occurredAt: sentAt,
+            payload
+          };
+          await publisher.publish(domainEvent);
         }
       } catch (error) {
         logger.error("Failed to handle OpenCode session lifecycle event", {

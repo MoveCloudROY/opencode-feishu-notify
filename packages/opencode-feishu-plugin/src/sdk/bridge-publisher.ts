@@ -8,7 +8,9 @@ import { createNoopLogger, type OpenCodeLogger } from "./logger.js";
 const SUPPORTED_OUTBOUND_EVENT_TYPES = [
   "task.completed",
   "task.interrupted",
-  "task.awaiting_human_reply"
+  "task.awaiting_human_reply",
+  "question.asked",
+  "permission.asked"
 ] as const;
 const SIGNATURE_PREFIX = "sha256=";
 export const DEFAULT_BRIDGE_INGRESS_URL = "http://127.0.0.1:4319/plugin-ingress";

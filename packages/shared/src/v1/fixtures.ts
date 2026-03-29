@@ -80,6 +80,30 @@ export const EXPECTED_V1_DOMAIN_EVENT_FIXTURES: readonly V1DomainEvent[] = [
   }
 ];
 
+/** Additional fixtures for event types not derived from lifecycle observations. */
+export const EXTRA_V1_DOMAIN_EVENT_FIXTURES: readonly V1DomainEvent[] = [
+  {
+    type: "question.asked",
+    taskId: "task-question",
+    openId: "ou_123",
+    occurredAt: V1_FIXTURE_TIMESTAMPS.observedAt,
+    payload: { prompt: "Which option?" }
+  },
+  {
+    type: "permission.asked",
+    taskId: "task-permission",
+    openId: "ou_123",
+    occurredAt: V1_FIXTURE_TIMESTAMPS.observedAt,
+    payload: { operation: "fs:write" }
+  }
+];
+
+/** All V1 domain event fixtures, including extra types not from lifecycle mapping. */
+export const ALL_V1_DOMAIN_EVENT_FIXTURES: readonly V1DomainEvent[] = [
+  ...EXPECTED_V1_DOMAIN_EVENT_FIXTURES,
+  ...EXTRA_V1_DOMAIN_EVENT_FIXTURES
+];
+
 export const CORRELATION_RECORD_FIXTURES: readonly CorrelationRecord[] = [
   {
     correlationId: "corr-awaiting-1",
