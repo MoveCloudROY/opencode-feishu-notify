@@ -38,7 +38,9 @@ const isSupportedSessionEventType = (eventType: string): boolean => {
     eventType === "session.idle" ||
     eventType === "session.error" ||
     eventType === "session.created" ||
-    eventType === "session.updated"
+    eventType === "session.updated" ||
+    eventType === "question.asked" ||
+    eventType === "permission.asked"
   );
 };
 

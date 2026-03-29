@@ -206,7 +206,7 @@ describe("plugin ingress handler logging", () => {
     const body = JSON.stringify({ requestId: "req-log-1", sentAt: "2026-03-21T08:00:00.000Z", operation: { operation: "upsert_binding", binding: { correlationId: "c", taskId: "t", openId: "o", state: "awaiting_human_reply", createdAt: "2026-03-21T08:00:00.000Z", expiresAt: "2026-03-22T08:00:00.000Z" } } });
     const signature = computePluginIngressSignature(baseConfig.BRIDGE_PLUGIN_SHARED_SECRET, timestamp, body);
     await handler(new Request("https://example.test/plugin-ingress", { method: "POST", body, headers: { "content-type": "application/json", "x-feishu-plugin-timestamp": timestamp, "x-feishu-plugin-signature": signature } }));
-    expect(calls.some((c) => c.level === "info" && c.obj["op"] === "upsert_binding")).toBe(true);
+    expect(calls.some((c) => c.level === "debug" && c.obj["op"] === "upsert_binding")).toBe(true);
   });
 
   it("logs warn for schema-invalid payload", async () => {

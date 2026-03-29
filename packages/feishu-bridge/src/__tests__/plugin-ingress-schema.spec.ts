@@ -85,7 +85,7 @@ describe("SessionEventOperationSchema", () => {
   });
 
   it("parses session_event with all valid eventTypes", () => {
-    const eventTypes = ["session.idle", "session.error", "session.created", "session.updated"];
+    const eventTypes = ["session.idle", "session.error", "session.created", "session.updated", "question.asked", "permission.asked"];
     eventTypes.forEach((eventType) => {
       const data = {
         operation: "session_event",

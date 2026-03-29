@@ -246,4 +246,147 @@ describe("session_event operation", () => {
     const jsonResponse = await response.json();
     expect(jsonResponse).toEqual({ requestId: "se-req-no-mapped", accepted: true });
   });
+
+});
+
+describe("session_event log level behavior", () => {
+  const baseConfig = {
+    BRIDGE_PLUGIN_SHARED_SECRET: "shared-secret-shared-secret",
+    BRIDGE_PLUGIN_HMAC_TOLERANCE_SECONDS: 300
+  } as const;
+
+  const nowMs = Date.parse("2026-03-21T08:00:00.000Z");
+  const timestamp = String(Math.floor(nowMs / 1000));
+
+  it("logs session.created (no mappedType) at debug level, not info", async () => {
+    const { logger, calls } = makeLogger();
+    const repositories = {
+      upsertBinding: vi.fn(),
+      upsertInboundEvent: vi.fn(),
+      insertOutboundDelivery: vi.fn()
+    };
+
+    const handler = createPluginIngressHandler({ config: baseConfig, repositories, now: () => nowMs, logger });
+
+    const body = JSON.stringify({
+      requestId: "se-req-created",
+      sentAt: "2026-03-21T08:00:00.000Z",
+      operation: {
+        operation: "session_event",
+        sessionId: "session-se-created",
+        eventType: "session.created"
+      }
+    });
+
+    const signature = computePluginIngressSignature(baseConfig.BRIDGE_PLUGIN_SHARED_SECRET, timestamp, body);
+
+    await handler(
+      new Request("https://example.test/plugin-ingress", {
+        method: "POST",
+        body,
+        headers: {
+          "content-type": "application/json",
+          "x-feishu-plugin-timestamp": timestamp,
+          "x-feishu-plugin-signature": signature
+        }
+      })
+    );
+
+    const infoLog = calls.find((c) => c.level === "info" && c.obj["event"] === "plugin_session_event");
+    expect(infoLog).toBeUndefined();
+
+    const debugLog = calls.find((c) => c.level === "debug" && c.obj["event"] === "plugin_session_event");
+    expect(debugLog).toBeDefined();
+    expect(debugLog?.obj).toMatchObject({
+      event: "plugin_session_event",
+      sessionId: "session-se-created",
+      eventType: "session.created"
+    });
+  });
+
+  it("logs question.asked at info level", async () => {
+    const { logger, calls } = makeLogger();
+    const repositories = {
+      upsertBinding: vi.fn(),
+      upsertInboundEvent: vi.fn(),
+      insertOutboundDelivery: vi.fn()
+    };
+
+    const handler = createPluginIngressHandler({ config: baseConfig, repositories, now: () => nowMs, logger });
+
+    const body = JSON.stringify({
+      requestId: "se-req-question",
+      sentAt: "2026-03-21T08:00:00.000Z",
+      operation: {
+        operation: "session_event",
+        sessionId: "session-se-question",
+        eventType: "question.asked"
+      }
+    });
+
+    const signature = computePluginIngressSignature(baseConfig.BRIDGE_PLUGIN_SHARED_SECRET, timestamp, body);
+
+    await handler(
+      new Request("https://example.test/plugin-ingress", {
+        method: "POST",
+        body,
+        headers: {
+          "content-type": "application/json",
+          "x-feishu-plugin-timestamp": timestamp,
+          "x-feishu-plugin-signature": signature
+        }
+      })
+    );
+
+    const infoLog = calls.find((c) => c.level === "info" && c.obj["event"] === "plugin_session_event");
+    expect(infoLog).toBeDefined();
+    expect(infoLog?.obj).toMatchObject({
+      event: "plugin_session_event",
+      sessionId: "session-se-question",
+      eventType: "question.asked"
+    });
+  });
+
+  it("logs permission.asked at info level", async () => {
+    const { logger, calls } = makeLogger();
+    const repositories = {
+      upsertBinding: vi.fn(),
+      upsertInboundEvent: vi.fn(),
+      insertOutboundDelivery: vi.fn()
+    };
+
+    const handler = createPluginIngressHandler({ config: baseConfig, repositories, now: () => nowMs, logger });
+
+    const body = JSON.stringify({
+      requestId: "se-req-permission",
+      sentAt: "2026-03-21T08:00:00.000Z",
+      operation: {
+        operation: "session_event",
+        sessionId: "session-se-permission",
+        eventType: "permission.asked"
+      }
+    });
+
+    const signature = computePluginIngressSignature(baseConfig.BRIDGE_PLUGIN_SHARED_SECRET, timestamp, body);
+
+    await handler(
+      new Request("https://example.test/plugin-ingress", {
+        method: "POST",
+        body,
+        headers: {
+          "content-type": "application/json",
+          "x-feishu-plugin-timestamp": timestamp,
+          "x-feishu-plugin-signature": signature
+        }
+      })
+    );
+
+    const infoLog = calls.find((c) => c.level === "info" && c.obj["event"] === "plugin_session_event");
+    expect(infoLog).toBeDefined();
+    expect(infoLog?.obj).toMatchObject({
+      event: "plugin_session_event",
+      sessionId: "session-se-permission",
+      eventType: "permission.asked"
+    });
+  });
 });

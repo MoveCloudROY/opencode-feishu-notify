@@ -72,7 +72,7 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
     try {
       const parsed = PluginIngressPayloadSchema.parse(payload);
       const requestLog = log?.child({ traceId: parsed.requestId, op: parsed.operation.operation });
-      requestLog?.info({ event: "plugin_request_received", requestId: parsed.requestId }, `plugin ingress: ${parsed.operation.operation}`);
+      requestLog?.debug({ event: "plugin_request_received", requestId: parsed.requestId }, `plugin ingress: ${parsed.operation.operation}`);
 
       if (parsed.operation.operation === "upsert_binding") {
         deps.repositories.upsertBinding(parsed.operation.binding);
@@ -133,7 +133,16 @@ export const createPluginIngressHandler = (deps: PluginIngressDependencies) => {
       }
 
       if (parsed.operation.operation === "session_event") {
-        requestLog?.info({ event: "plugin_session_event", sessionId: parsed.operation.sessionId, eventType: parsed.operation.eventType, mappedType: parsed.operation.mappedType }, "plugin ingress: session event");
+        const isSignificantEvent =
+          parsed.operation.mappedType !== undefined ||
+          parsed.operation.eventType === "question.asked" ||
+          parsed.operation.eventType === "permission.asked";
+        const logEvent = { event: "plugin_session_event", sessionId: parsed.operation.sessionId, eventType: parsed.operation.eventType, mappedType: parsed.operation.mappedType };
+        if (isSignificantEvent) {
+          requestLog?.info(logEvent, "plugin ingress: session event");
+        } else {
+          requestLog?.debug(logEvent, "plugin ingress: session event");
+        }
         return Response.json({ requestId: parsed.requestId, accepted: true }, { status: 202 });
       }
 

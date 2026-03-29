@@ -218,7 +218,7 @@ describe("structured logging integration", () => {
       }
     }));
 
-    expect(all.some((c) => c.level === "info" && String(c.obj["op"] ?? "").includes("upsert_binding"))).toBe(true);
+    expect(all.some((c) => c.level === "debug" && String(c.obj["op"] ?? "").includes("upsert_binding"))).toBe(true);
 
     await app.stop();
     storage.close();

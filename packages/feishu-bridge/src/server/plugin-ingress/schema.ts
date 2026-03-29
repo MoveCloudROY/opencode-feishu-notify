@@ -58,7 +58,7 @@ const HeartbeatOperationSchema = z.object({
 const SessionEventOperationSchema = z.object({
   operation: z.literal("session_event"),
   sessionId: z.string().min(1),
-  eventType: z.enum(["session.idle", "session.error", "session.created", "session.updated"]),
+  eventType: z.enum(["session.idle", "session.error", "session.created", "session.updated", "question.asked", "permission.asked"]),
   mappedType: z.enum(["task.completed", "task.interrupted"]).optional(),
   payload: z.record(z.string(), z.unknown()).default({})
 });
