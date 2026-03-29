@@ -102,9 +102,15 @@ export async function plugin(ctx: PluginContext, _deps?: PluginDeps): Promise<Ho
       try {
         if (
           (event.type === "session.created" || event.type === "session.updated") &&
-          typeof event.properties?.id === "string"
+          typeof (event.properties as any)?.info?.id === "string"
         ) {
-          currentSessionId = event.properties.id;
+          currentSessionId = (event.properties as any).info.id;
+        } else if (
+          (event.type === "session.idle" || event.type === "session.error") &&
+          typeof event.properties?.sessionID === "string" &&
+          !currentSessionId
+        ) {
+          currentSessionId = event.properties.sessionID as string;
         }
 
         await sessionEventHandler.handleEvent(event);

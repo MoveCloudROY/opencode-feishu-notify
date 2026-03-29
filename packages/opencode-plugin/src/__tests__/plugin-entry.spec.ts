@@ -104,7 +104,7 @@ describe("plugin entry runtime contract", () => {
     await hooks.event?.({
       event: {
         type: "session.created",
-        properties: { id: "session-123" }
+        properties: { info: { id: "session-123" } }
       }
     });
 
@@ -130,7 +130,7 @@ describe("plugin entry runtime contract", () => {
     await hooks.event?.({
       event: {
         type: "session.updated",
-        properties: { id: "session-456", status: "running" }
+        properties: { info: { id: "session-456" }, status: "running" }
       }
     });
 

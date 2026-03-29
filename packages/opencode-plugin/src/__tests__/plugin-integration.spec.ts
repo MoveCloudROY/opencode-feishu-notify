@@ -80,7 +80,7 @@ describe("plugin integration lifecycle", () => {
     await hooks.event?.({
       event: {
         type: "session.created",
-        properties: { id: "ses-abc123" }
+        properties: { info: { id: "ses-abc123" } }
       }
     });
 
@@ -103,8 +103,8 @@ describe("plugin integration lifecycle", () => {
     const deps = createDeps();
     const hooks = await plugin(createContext(), deps);
 
-    await hooks.event?.({ event: { type: "session.created", properties: { id: "ses-abc123" } } });
-    await hooks.event?.({ event: { type: "session.idle", properties: { reason: "done" } } });
+    await hooks.event?.({ event: { type: "session.created", properties: { info: { id: "ses-abc123" } } } });
+    await hooks.event?.({ event: { type: "session.idle", properties: { sessionID: "ses-abc123" } } });
 
     const fetchMock = deps.fetchImpl as unknown as ReturnType<typeof vi.fn>;
     const operations = getOperationBodies(fetchMock);
@@ -123,8 +123,8 @@ describe("plugin integration lifecycle", () => {
     const deps = createDeps();
     const hooks = await plugin(createContext(), deps);
 
-    await hooks.event?.({ event: { type: "session.created", properties: { id: "ses-abc123" } } });
-    await hooks.event?.({ event: { type: "session.error", properties: { reason: "failed" } } });
+    await hooks.event?.({ event: { type: "session.created", properties: { info: { id: "ses-abc123" } } } });
+    await hooks.event?.({ event: { type: "session.error", properties: { sessionID: "ses-abc123" } } });
 
     const fetchMock = deps.fetchImpl as unknown as ReturnType<typeof vi.fn>;
     const operations = getOperationBodies(fetchMock);
@@ -152,7 +152,7 @@ describe("plugin integration lifecycle", () => {
 
     await expect(hooks.event?.({ event: throwingEvent })).resolves.toBeUndefined();
     await expect(
-      hooks.event?.({ event: { type: "session.created", properties: { id: "ses-abc123" } } })
+      hooks.event?.({ event: { type: "session.created", properties: { info: { id: "ses-abc123" } } } })
     ).resolves.toBeUndefined();
 
     expect(deps.logger.error).toHaveBeenCalledWith(
@@ -168,7 +168,7 @@ describe("plugin integration lifecycle", () => {
     const deps = createDeps({ fetchImpl: failingFetch });
     const hooks = await plugin(createContext(), deps);
 
-    await hooks.event?.({ event: { type: "session.created", properties: { id: "ses-abc123" } } });
+    await hooks.event?.({ event: { type: "session.created", properties: { info: { id: "ses-abc123" } } } });
 
     const heartbeatCallback = (deps.setIntervalImpl as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as
       | (() => Promise<void>)
