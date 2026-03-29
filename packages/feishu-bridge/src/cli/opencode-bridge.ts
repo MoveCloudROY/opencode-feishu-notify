@@ -329,7 +329,7 @@ export const buildBridgeAppDeps = async (
 ) => {
   const [{ createBridgeApp }, { createSqliteBridgeRepositories }, { createBridgeReplyResolutionRuntime },
     { createPluginIngressHandler }, { createNodeHttpHost },
-    { createNodeStorageDriver }, { createFeishuHttpTransport }, { createOutboundDeliveryService }] = await Promise.all([
+    { createNodeStorageDriver }, { createFeishuHttpTransport }, { createOutboundDispatcher, createOutboundDeliveryService }] = await Promise.all([
     import("../app/index.js"),
     import("../db/repositories.js"),
     import("../services/reply-resolution/runtime-seams.js"),
@@ -355,18 +355,23 @@ export const buildBridgeAppDeps = async (
   const feishuConfig = toFeishuConfig(config);
   const longConnectionRuntime = options.createRuntime?.(feishuConfig) ?? await createDefaultRuntime(feishuConfig, options.logger);
   const outboundDispatch = options.outboundDispatch
-    ?? (() => {
+    ?? (async () => {
       const transport = createFeishuHttpTransport(feishuConfig);
-      const deliveryService = createOutboundDeliveryService({
+      const ledger = {
+        recordOutboundDeliveryAttempt: repositories.recordOutboundDeliveryAttempt.bind(repositories)
+      };
+      const deliveryService = createOutboundDeliveryService({ transport, ledger, logger: options.logger });
+      const dispatcher = createOutboundDispatcher({
         transport,
-        ledger: {
-          recordOutboundDeliveryAttempt: repositories.recordOutboundDeliveryAttempt.bind(repositories)
+        ledger,
+        deliveryService,
+        dispatchLedger: {
+          listPendingOutboundDeliveries: repositories.listPendingOutboundDeliveries.bind(repositories),
+          markOutboundDeliveryProcessing: repositories.markOutboundDeliveryProcessing.bind(repositories)
         },
         logger: options.logger
       });
-      return Promise.resolve().then(() => {
-        void deliveryService;
-      });
+      dispatcher.start();
     });
 
   const app = createBridgeApp({

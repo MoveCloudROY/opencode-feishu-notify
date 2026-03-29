@@ -40,6 +40,11 @@ export type OutboundDeliveryResult =
       messageId: string;
     };
 
+export type OutboundDeliveryService = {
+  deliver(event: import("@feishu-opencode/shared").V1DomainEvent): Promise<OutboundDeliveryResult>;
+};
+
+
 const computeRetryAt = (now: Date, attemptCount: number): string => {
   const index = Math.max(0, Math.min(attemptCount - 1, RETRY_DELAYS_SECONDS.length - 1));
   const delaySeconds = RETRY_DELAYS_SECONDS[index] ?? RETRY_DELAYS_SECONDS[RETRY_DELAYS_SECONDS.length - 1];

@@ -206,4 +206,82 @@ describe("sqlite bridge repositories", () => {
 
     db.close();
   });
+
+  it("listPendingOutboundDeliveries returns only pending/failed rows due for retry", () => {
+    const db = initializeInMemorySqliteDatabase();
+    const repos = createSqliteBridgeRepositories(db);
+
+    // pending, no retry constraint: should be returned immediately
+    repos.insertOutboundDelivery({
+      deliveryId: "d-pending", dedupeKey: "dk-pending", eventType: "task.completed",
+      taskId: "task-1", openId: "ou_1", state: "pending", attemptCount: 0,
+      payload: { occurredAt: "2026-03-21T08:00:00.000Z" },
+      createdAt: "2026-03-21T08:00:00.000Z", expiresAt: "2026-03-21T09:00:00.000Z"
+    });
+
+    // failed, retry due in past: should be returned
+    repos.insertOutboundDelivery({
+      deliveryId: "d-failed-due", dedupeKey: "dk-failed-due", eventType: "task.interrupted",
+      taskId: "task-2", openId: "ou_2", state: "failed", attemptCount: 1,
+      nextRetryAt: "2026-03-21T07:59:00.000Z",
+      payload: { occurredAt: "2026-03-21T07:58:00.000Z" },
+      createdAt: "2026-03-21T07:58:00.000Z", expiresAt: "2026-03-21T09:00:00.000Z"
+    });
+
+    // failed, retry not yet due: should NOT be returned
+    repos.insertOutboundDelivery({
+      deliveryId: "d-failed-future", dedupeKey: "dk-failed-future", eventType: "task.completed",
+      taskId: "task-3", openId: "ou_3", state: "failed", attemptCount: 1,
+      nextRetryAt: "2026-03-21T08:30:00.000Z",
+      payload: { occurredAt: "2026-03-21T07:58:00.000Z" },
+      createdAt: "2026-03-21T07:58:00.000Z", expiresAt: "2026-03-21T09:00:00.000Z"
+    });
+
+    // delivered: should NOT be returned
+    repos.insertOutboundDelivery({
+      deliveryId: "d-delivered", dedupeKey: "dk-delivered", eventType: "task.completed",
+      taskId: "task-4", openId: "ou_4", state: "delivered", attemptCount: 1,
+      payload: { occurredAt: "2026-03-21T08:00:00.000Z" },
+      createdAt: "2026-03-21T08:00:00.000Z", expiresAt: "2026-03-21T09:00:00.000Z"
+    });
+
+    // processing: should NOT be returned
+    repos.insertOutboundDelivery({
+      deliveryId: "d-processing", dedupeKey: "dk-processing", eventType: "task.completed",
+      taskId: "task-5", openId: "ou_5", state: "processing", attemptCount: 1,
+      payload: { occurredAt: "2026-03-21T08:00:00.000Z" },
+      createdAt: "2026-03-21T08:00:00.000Z", expiresAt: "2026-03-21T09:00:00.000Z"
+    });
+
+    const pending = repos.listPendingOutboundDeliveries("2026-03-21T08:00:00.000Z");
+    const ids = pending.map((r) => r.deliveryId);
+
+    expect(ids).toContain("d-pending");
+    expect(ids).toContain("d-failed-due");
+    expect(ids).not.toContain("d-failed-future");
+    expect(ids).not.toContain("d-delivered");
+    expect(ids).not.toContain("d-processing");
+
+    db.close();
+  });
+
+  it("markOutboundDeliveryProcessing transitions pending to processing", () => {
+    const db = initializeInMemorySqliteDatabase();
+    const repos = createSqliteBridgeRepositories(db);
+
+    repos.insertOutboundDelivery({
+      deliveryId: "d-mark", dedupeKey: "dk-mark", eventType: "task.completed",
+      taskId: "task-mark", openId: "ou_mark", state: "pending", attemptCount: 0,
+      payload: {}, createdAt: "2026-03-21T08:00:00.000Z", expiresAt: "2026-03-21T09:00:00.000Z"
+    });
+
+    repos.markOutboundDeliveryProcessing("d-mark");
+    expect(repos.getOutboundDeliveryById("d-mark")?.state).toBe("processing");
+
+    // After marking as processing, it should not appear in pending list
+    expect(repos.listPendingOutboundDeliveries("2026-03-21T08:00:00.000Z").map((r) => r.deliveryId))
+      .not.toContain("d-mark");
+
+    db.close();
+  });
 });

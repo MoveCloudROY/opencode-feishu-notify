@@ -606,6 +606,66 @@ export class SqliteBridgeRepositories {
     });
   }
 
+  public listPendingOutboundDeliveries(nowIso: string): OutboundDeliveryLedgerEntry[] {
+    return this.db
+      .query<
+        {
+          delivery_id: string;
+          dedupe_key: string;
+          event_type: string;
+          task_id: string;
+          open_id: string;
+          correlation_id: string | null;
+          state: "pending" | "processing" | "delivered" | "failed";
+          attempt_count: number;
+          provider_message_id: string | null;
+          next_retry_at: string | null;
+          last_error: string | null;
+          payload_json: string;
+          created_at: string;
+          expires_at: string;
+        },
+        [string]
+      >(
+        `SELECT delivery_id, dedupe_key, event_type, task_id, open_id, correlation_id, state, attempt_count,
+                provider_message_id, next_retry_at, last_error, payload_json, created_at, expires_at
+         FROM outbound_delivery_ledger
+         WHERE state IN ('pending', 'failed')
+           AND (next_retry_at IS NULL OR next_retry_at <= ?)`,
+      )
+      .all(nowIso)
+      .map((row) =>
+        OutboundDeliveryLedgerEntrySchema.parse({
+          deliveryId: row.delivery_id,
+          dedupeKey: row.dedupe_key,
+          eventType: row.event_type,
+          taskId: row.task_id,
+          openId: row.open_id,
+          correlationId: row.correlation_id ?? undefined,
+          state: row.state,
+          attemptCount: row.attempt_count,
+          providerMessageId: row.provider_message_id ?? undefined,
+          nextRetryAt: row.next_retry_at ?? undefined,
+          lastError: row.last_error ?? undefined,
+          payload: parseJsonRecord(row.payload_json),
+          createdAt: row.created_at,
+          expiresAt: row.expires_at
+        })
+      );
+  }
+
+  public markOutboundDeliveryProcessing(deliveryId: string): void {
+    this.db
+      .query(
+        `UPDATE outbound_delivery_ledger
+         SET state = 'processing',
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+             write_actor = ?
+         WHERE delivery_id = ? AND state IN ('pending', 'failed')`
+      )
+      .run(BRIDGE_WRITE_ACTOR, deliveryId);
+  }
+
   public upsertInboundEvent(input: InboundEventLedgerEntry): boolean {
     const event = InboundEventLedgerEntrySchema.parse(input);
 
